@@ -200,63 +200,122 @@ Enunciado: "Dashboard para los operadores municipales y técnicos con un mapa qu
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+- **Páginas:** `/` (`ExplorePage`, pública: mapa y lista con panel superior), `/incidencias/:id`, `/reportar`, `/historico` y `/analitica` (`AnalyticsPage`, solo `OPERATOR`, `ADMIN` y `ANALYST` según `CAN_ANALYTICS` en `AuthContext.jsx`). No hay una vista de trabajo para el personal municipal.
+- **Mapa:** `getMapIncidents` (`IncidentService.js`) pide `GET /api/incidents/map` con un *bounding box* de todo el mundo y `limit=5000`, y el backend devuelve como máximo las 5000 más recientes. `MapIncidentResponse` incluye la descripción completa. `IncidentMarkersLayer` pinta un marcador por incidencia, sin agrupación (solo hay `leaflet` y `react-leaflet` en `package.json`). El endpoint no está documentado en `acuerdo-api.md`.
+- **Filtros:** `ExplorePage` filtra en el navegador (estado, categoría y texto) sobre las incidencias ya descargadas, y sus contadores se calculan con esa misma lista. Si hubiera más de 5000 incidencias, los filtros y los contadores serían incorrectos sin avisar.
+- **Indicadores:** `GET /api/analytics/summary` (`OPERATOR`, `ADMIN`, `ANALYST`) devuelve totales por estado, categoría y distrito y altas en 7 y 30 días, siempre sobre toda la tabla y sin filtros. El distrito sale de `UrbanContext`, que puede faltar si falló el enriquecimiento.
+- **Técnicos:** `Assignment` guarda `technicianId`, pero ningún endpoint lista las incidencias asignadas a un técnico; solo se consultan las asignaciones de una incidencia concreta. `TECHNICIAN` no tiene acceso a la analítica.
+- **Prioridad:** `Incident` no tiene campo de prioridad.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Una página nueva, **Panel** (`/panel`), solo para `OPERATOR`, `TECHNICIAN` y `ADMIN`, con tres zonas que comparten los mismos filtros: indicadores arriba, mapa con las incidencias y lista paginada de trabajo. Al cambiar un filtro se actualizan las tres, porque el backend aplica la misma consulta a la lista, al mapa y a los indicadores. `ExplorePage` sigue siendo la vista pública del ciudadano y `/analitica`, el análisis territorial e histórico del analista.
+
+Esquema de la página (orientativo):
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ Filtros: estado · categoría · distrito · fechas · asignadas a mí │
+├────────────┬────────────┬────────────┬────────────┬──────────────┤
+│ Pendientes │ Sin asignar│ En curso   │ Resueltas  │ Tiempo medio │
+│ de validar │            │            │ (periodo)  │ de resolución│
+├────────────┴────────────┴────────────┴─┬──────────┴──────────────┤
+│                                        │ Lista de trabajo        │
+│   Mapa: marcadores agrupados por zona  │ (paginada, ordenable)   │
+│   y color por estado                   │ · incidencia, estado,   │
+│                                        │   reportes, antigüedad  │
+└────────────────────────────────────────┴─────────────────────────┘
+```
+
+Patrones y técnicas evaluados:
+
+| Patrón o técnica | ¿Se usa? | Motivo |
+|---|---|---|
+| Especificación de consulta compartida (JPA `Specification`) | Sí | Un único objeto de filtros genera la consulta de la lista, del mapa y de los indicadores, así que los números siempre coinciden con lo que se ve. |
+| Agregación en la base de datos | Sí | Los indicadores se calculan con `GROUP BY` y no descargando incidencias al navegador. |
+| Agrupación de marcadores en el cliente | Sí | Mantiene el mapa legible con cientos de incidencias en la misma zona. |
+| Composición de APIs o pasarela | No | El panel solo usa datos del monolito; no llama a la auditoría ni al contexto externo para pintarse (D-RA3-02). |
+| CQRS o réplica de lectura | No por ahora | El volumen actual no lo justifica; se reevaluará con mediciones de k6 (D-RA4-02). |
 
 #### Decisiones
 
 ##### D-F1-01: Alcance del dashboard frente a Explorar y Analítica, y vista por rol
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Ya hay un mapa público (`ExplorePage`) y una página de indicadores (`/analitica`). Hay que decidir si el dashboard es una página nueva o una ampliación de alguna de ellas, y qué ve cada rol. Afecta a la seguridad (qué datos internos llegan a vistas públicas) y a la estructura del frontend.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Ampliar `ExplorePage` con bloques que solo ve el personal municipal | Reutiliza la página que ya existe. | Mezcla la vista pública con la interna; llena la página de condiciones por rol; los endpoints públicos acabarían devolviendo datos internos. |
+| B | Página nueva `/panel` para el personal municipal, que reutiliza los componentes del mapa y de los filtros, con valores por defecto según el rol | Separa con claridad lo público de lo interno; permisos explícitos; cada rol ve primero su trabajo. | Una página más que mantener. |
+| C | Ampliar `/analitica` con el mapa y los filtros | Ya tiene indicadores. | La analítica es histórica y para `ANALYST`, que no gestiona incidencias; habría que abrirla a `TECHNICIAN`. |
+| D | Dashboard en Grafana | Gráficos sin programar. | Grafana es para la observabilidad técnica (D-RA4-01); no tiene los roles de la aplicación ni permite actuar sobre las incidencias. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B.
+  - **`OPERATOR` y `ADMIN`:** todas las incidencias activas por defecto, con accesos directos a "pendientes de validar" y "con sugerencias de agrupación" (F3).
+  - **`TECHNICIAN`:** por defecto, filtro "asignadas a mí" activado; puede quitarlo para ver el resto.
+  - `ANALYST`, `AUDITOR` y `CITIZEN` no ven el panel: tienen `/analitica`, el dashboard de auditoría (D-F5-06) y `ExplorePage`, respectivamente.
+- **Consecuencias:** Nueva ruta y entrada de menú para `IS_STAFF` (`AuthContext.jsx`), nuevas reglas en `SecurityConfiguration` y sin roles nuevos. `ExplorePage` y `/analitica` no cambian de propósito.
 - **Estado:** Propuesta
 
 ##### D-F1-02: Indicadores y endpoint de agregados
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** El enunciado pide "indicadores generales con datos" y filtrado. Si los indicadores no usan los mismos filtros que el mapa, el operador ve números que no cuadran con lo que tiene delante. Con la paginación de RA1, ya no se pueden calcular en el navegador.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Ampliar `GET /api/analytics/summary` con parámetros de filtro | Reutiliza el endpoint. | Sus permisos incluyen a `ANALYST` y no a `TECHNICIAN`; mezcla el análisis histórico con el trabajo diario; la respuesta crece con datos que la analítica no usa. |
+| B | Endpoint nuevo `GET /api/dashboard/summary` con los mismos filtros que la lista y el mapa, calculado en la base de datos | Indicadores coherentes con el mapa; permisos propios del panel. | Solapa en parte con la analítica (se comparte el repositorio de consultas). |
+| C | Calcular los indicadores en el navegador con las incidencias descargadas | Sin backend nuevo. | Incorrecto en cuanto la lista se pagina o se trunca; carga innecesaria en el cliente. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B.
+  - **Indicadores:** incidencias por estado activo (pendientes de validar, sin asignar, asignadas, en curso y reabiertas); altas y resoluciones en el periodo filtrado; tiempo medio hasta la validación y hasta la resolución en el periodo, calculado con `StatusChange` en el propio monolito; reparto por categoría y por distrito; incidencias con más reportes y sugerencias de agrupación pendientes (F3). Para el técnico, sus asignaciones por estado.
+  - **Filtros comunes** (lista, mapa e indicadores): estado (varios), categoría (varias), distrito, rango de fechas, texto, "asignadas a mí" (asignación activa con `technicianId` igual al usuario) y "con varios reportes". Las incidencias sin distrito aparecen como "Sin distrito".
+  - **Prioridad:** el enunciado no la pide. Si el cliente la quiere como filtro, se añade `Incident.priority` (`LOW`, `MEDIUM`, `HIGH`), opcional y fijada por el operador al validar. Queda como cuestión abierta.
+  - Los tiempos entre estados no se piden a la auditoría (D-F5-06): el panel operativo no debe depender de un servicio restringido y con consistencia eventual.
+- **Consecuencias:** Una clase de filtros y una `Specification` compartidas por `GET /api/incidents`, `GET /api/incidents/map` y `GET /api/dashboard/summary`. Si las consultas de agregados resultan lentas, se valorará una caché corta, siempre a partir de una medición con k6.
 - **Estado:** Propuesta
 
 ##### D-F1-03: Carga de muchas incidencias en el mapa
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Hoy el mapa descarga hasta 5000 incidencias de golpe, con descripción incluida, y pinta un marcador por cada una. Con más datos, el mapa se recorta sin avisar, la respuesta pesa más y el navegador se ralentiza. RA1 exige paginación en las lecturas masivas, pero paginar un mapa ("página 1 de 20") no tiene sentido para quien lo mira.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Mantener la carga actual (todo el mundo, límite 5000) | Sin cambios. | Se recorta sin avisar; no escala; incumple el espíritu de RA1. |
+| B | Pedir solo el área visible (*bounding box* del mapa) con los filtros, con un límite y un aviso de recorte, y agrupar los marcadores en el cliente | Reutiliza el endpoint con *bounding box* (ADR-08); poco desarrollo; la respuesta depende de lo que se ve. | Con poco zoom sobre toda la ciudad puede alcanzarse el límite; añade una librería de agrupación al frontend. |
+| C | Agregación en el servidor por cuadrícula según el zoom (recuentos por celda) y puntos individuales con zoom alto | Respuesta de tamaño constante con cualquier volumen. | Consultas más complejas; probablemente requiere PostGIS, que hoy no se usa. |
+| D | Mapa paginado | Cumple RA1 al pie de la letra. | Un mapa con una parte de los puntos engaña al usuario. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B, dejando C como evolución si las mediciones lo justifican.
+  - El panel pide `GET /api/incidents/map` con el área visible y los filtros comunes, y vuelve a pedir al mover el mapa (cancelando la petición anterior con `AbortController`, como ya se hace en `ExplorePage`).
+  - La respuesta indica cuántas incidencias hay en el área y si se ha recortado (`totalInBounds` y `truncated`); si se recorta, el mapa avisa de que hay que acercarse o filtrar.
+  - El DTO del mapa queda en lo mínimo para pintar (identificador, título, categoría, estado, coordenadas, fecha y `reportCount`); la descripción se pide al abrir la vista previa.
+  - Por defecto se muestran solo las incidencias activas.
+  - Los marcadores se agrupan en el cliente con una librería de agrupación para Leaflet.
+  - Se propone a D-RA1-01 considerar este endpoint una lectura acotada (límite y área), no masiva, y por eso no paginada. La lista de trabajo sí va paginada.
+- **Consecuencias:** Cambia el formato de respuesta de `GET /api/incidents/map` (de lista a objeto con `items`), que solo usa nuestro frontend; se documenta por fin en `acuerdo-api.md`. ADR-08 sigue vigente y se amplía.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+| Método y ruta | Cambio | Permisos | Paginado |
+|---|---|---|---|
+| `GET /api/dashboard/summary` | Nuevo. Indicadores del panel con los filtros comunes | `OPERATOR`, `TECHNICIAN`, `ADMIN` | No (agregados) |
+| `GET /api/incidents` | Modificado. Añade los filtros `district`, `assignedToMe`, `minReports` y estado y categoría múltiples. `assignedToMe` exige sesión | Público; `assignedToMe`, solo personal municipal | Sí |
+| `GET /api/incidents/map` | Modificado. Añade los filtros comunes; devuelve `items`, `totalInBounds` y `truncated`; quita `description` | Público | No (acotado por área y límite) |
+
+- **DTOs:** `DashboardSummaryResponse` (nuevo) y `MapIncidentsResponse` (nuevo, envuelve a `MapIncidentResponse`).
+- **Datos:** sin tablas nuevas. `Incident.priority` solo si el cliente lo pide. `reportCount` viene de F3.
+- **Frontend:** `DashboardPage` (`/panel`), entrada de menú para `IS_STAFF`, servicio en `frontend/src/services/` y librería de agrupación de marcadores.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- ¿Quiere el cliente un campo de prioridad para filtrar, o bastan el número de reportes y la antigüedad?
+- ¿Basta con actualizar el panel al cambiar filtros o mover el mapa, o se necesita refresco periódico? La propuesta no incluye actualizaciones en tiempo real.
+- ¿Qué indicadores considera imprescindibles el cliente para operadores y para técnicos?
 
 ### 6.3. Imágenes en un servicio externo (F2)
 
