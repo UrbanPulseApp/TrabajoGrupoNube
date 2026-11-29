@@ -92,17 +92,23 @@ UrbanPulse es hoy un monolito modular (Spring Boot, PostgreSQL y React) en el qu
 
 | ID | Tipo | Necesidad o escenario | Criterio de aceptación y evidencia | Prioridad |
 |---|---|---|---|---|
-| RF-... | Funcional | [...] | [...] | [Alta / Media / Baja] |
-| RQ-... | Calidad | [Carga, fallo o condición] | [Métrica, umbral y herramienta] | [...] |
-| RC-... | Restricción | [Tecnología, plazo, presupuesto] | [Cómo se comprueba] | [...] |
+| RQ-RA4-01 | Calidad | Medir latencia, errores y saturación del monolito y microservicios en pruebas reproducibles | k6 registra p95, errores y `dropped_iterations`; Prometheus/Grafana correlacionan con JVM, HTTP, BD y consumidor de eventos; logs JSON se correlacionan con `X-Request-ID` | Alta |
+| RQ-RA4-02 | Calidad | Sostener la carga acordada en el entorno de referencia | En escenario de referencia, 500 req/s durante 1 min: p95 < 500 ms, errores HTTP < 1 % y cero iteraciones descartadas; repetir tres veces y conservar informe | Alta |
+| RQ-RA4-03 | Calidad | Diagnosticar degradación sin publicar métricas sensibles | Por defecto solo `/actuator/health` sin detalles; métricas y dashboards accesibles solo en perfil local de prueba o canal de gestión autenticado; ningún secreto/dato personal en logs | Alta |
+| RC-RA4-01 | Restricción | Reutilizar la pila ya presente en el repositorio | Actuator, Micrometer, Prometheus, Grafana y escenarios k6; demostrar en Compose local | Media |
 
-Los umbrales deben salir del enunciado, de una negociación o de una medición (por ejemplo, [resultados-k6.md](../resultados-k6.md)), no inventarse.
+Los criterios de carga se basan en mediciones, no garantizan capacidad de producción: [resultados-k6.md](../resultados-k6.md) señala 500 req/s sostenibles en su entorno local y una zona inestable a 600 req/s. Toda comparación debe acompañarse del hardware y configuración de referencia.
 
 ### 4.1. Objetivos de nivel de servicio (SLOs)
 
 | Dimensión | Indicador | Umbral | Origen del umbral |
 |---|---|---|---|
-| [Latencia / disponibilidad] | [...] | [...] | [Enunciado / negociación / medición] |
+| Rendimiento | Latencia HTTP p95 en el escenario k6 de referencia | < 500 ms a 500 req/s durante 1 min | Medición de `resultados-k6.md`; no es garantía de producción |
+| Fiabilidad | Respuestas HTTP fallidas en el mismo escenario | < 1 % | SLO ya usado en `resultados-k6.md` |
+| Carga | Iteraciones descartadas en escenario de tasa de llegada | 0 | Criterio de `resultados-k6.md` |
+| Diagnóstico | Petición de prueba correlacionada entre componentes | 100 % de saltos instrumentados llevan el mismo `X-Request-ID` | Criterio propuesto para RA2/RA4; validar con el equipo |
+
+Estos SLOs se aplican a pruebas reproducibles de la iteración. No se fija disponibilidad mensual hasta disponer de despliegue y telemetría representativos.
 
 ## 5. Arquitectura actual y dependencias
 
@@ -120,12 +126,12 @@ Los umbrales deben salir del enunciado, de una negociación o de una medición (
 | ADR-04 | Degradación controlada de fuentes externas | RA3, F2, F4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). F3: nuevo estado terminal `MERGED` desde `REPORTED` y `VALIDATED` (D-F3-03), y `ia-contexto.md` se alinea con el código y `acuerdo-api.md` (D-F3-05). [...] | F5: Sigue vigente. F3: Sigue vigente, ampliada por el ADR de F3. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-06 | Manejador global de excepciones y ApiError | RA2 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-07 | Almacenamiento de adjuntos en disco | F2 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-07 | Almacenamiento de adjuntos en disco | F2 | F2 propone conservar el acceso a adjuntos antiguos y PDF, y almacenar nuevas imágenes en Cloudinary detrás de `ImageStorage` (D-F2-01/03). | F2: ampliada; ADR-07 sigue para legado/PDF y la parte de imágenes requerirá ADR propio si el cliente lo acepta. |
 | ADR-08 | Paginación y filtrado para mapas | RA1, F1 | F1: el mapa pide solo el área visible con los filtros comunes, avisa si se recorta y agrupa los marcadores, en lugar de pedir todo el mundo con `limit=5000` (D-F1-03). [...] | F1: Sigue vigente, ampliada (coordinar con D-RA1-01). [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-10 | Identificadores UUID contra IDOR | RA2, F3, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. F3: `Report` usa UUID y `GET /api/reports/{id}` comprueba que el reporte sea del usuario o que consulte personal municipal. [...] | F5: Sigue vigente. F3: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-11 | Detección preventiva de duplicados | F3, F4 | F3: la detección preventiva pasa a ser el momento en que el ciudadano se suma a una incidencia existente; incluye `REOPENED` y usa un radio configurable único (D-F3-02). [...] | F3: Sigue vigente; el ADR de F3 la amplía y la cita. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-12 | Autenticación multirol y RBAC | ARQ, F1, F5 | F5: se añade el rol `AUDITOR` (seis roles) (D-F5-05). F1: sin roles nuevos; `TECHNICIAN` accede al panel y a sus indicadores (D-F1-01). [...] | F5: Sustituida o complementada, según #83. F1: no la cambia. [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-13 | Observabilidad local con el perfil k6 | RA4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-13 | Observabilidad local con el perfil k6 | RA4 | RA4 propone añadir logs JSON correlacionados y métricas/paneles para los microservicios manteniendo la seguridad por perfil (D-RA4-01). | Sigue vigente y se amplía; solo se sustituye si la observabilidad de producción cambia el modelo. |
 | ADR-14 | Aislamiento de la base de datos de tests | ARQ | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 
 ## 6. Decisiones y diseño por área
@@ -359,63 +365,69 @@ Enunciado: "Servicio externo para subir las imágenes de las incidencias (por ej
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+El backend guarda los adjuntos en el sistema de archivos configurado por `ATTACHMENTS_DIRECTORY` y conserva en PostgreSQL sus metadatos (`filename`, tipo, tamaño, ruta, fecha, incidencia y usuario que lo subió). La descarga pasa por endpoints protegidos. La configuración actual admite imágenes y documentos PDF; el frontend limita la selección a cuatro archivos de hasta 10 MB cada uno. Este diseño sigue ADR-07, pero una carpeta local no se comparte automáticamente entre réplicas y los PDF no son imágenes para una CDN.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Usar Cloudinary para las imágenes nuevas de incidencias, manteniendo en PostgreSQL los metadatos y referencias del proveedor. No se guardarán credenciales privadas en React ni en el repositorio. Las fotos se asociarán a la incidencia/reporte y se entregarán mediante HTTPS; miniaturas y variantes optimizadas se generarán bajo demanda. Los PDF seguirán en el almacenamiento de ficheros actual hasta que el cliente confirme que también deben migrarse. El acceso público o privado queda pendiente de validación de privacidad (7.6).
 
 #### Decisiones
 
 ##### D-F2-01: Proveedor externo de imágenes
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** F2 solicita un servicio externo y cita Cloudinary como ejemplo. Elegir proveedor y persistir su modelo de identificadores afecta al coste, portabilidad, retención y entrega de imágenes.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Cloudinary detrás de una interfaz propia de almacenamiento de imágenes | CDN y transformaciones gestionadas; coincide con el ejemplo del enunciado; poca operación | Dependencia del proveedor, cuotas/coste y URLs/transformaciones específicas |
+| B | Almacenamiento de objetos compatible con S3 y CDN separada | Más control y portabilidad | Hay que operar bucket, permisos, CDN y generación de miniaturas |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A para esta iteración, detrás de una interfaz `ImageStorage` para no propagar SDK ni lógica Cloudinary por el dominio. Mantener los PDF en el proveedor de ficheros existente.
+- **Consecuencias:** Añadir configuración externa (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`), implementación de proveedor y metadatos de referencia. El secreto solo existe en backend. Esta decisión ampliaría ADR-07 una vez aceptada; hay que verificar límites y condiciones de la cuenta elegida antes de desplegar.
 - **Estado:** Propuesta
 
 ##### D-F2-02: Flujo de subida, validación, miniaturas y borrado
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Una subida directa evita transportar bytes de imagen por el monolito; sin firma controlada, el cliente podría cargar activos arbitrarios o abusar del servicio. PostgreSQL y el proveedor externo no comparten transacción.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Backend emite parámetros de firma de corta duración; navegador sube directamente con petición firmada | Secreto y autorización permanecen en backend; reduce memoria y ancho de banda del monolito | Añade endpoint de firma, verificación posterior y compensación ante fallos |
+| B | Navegador envía el fichero al backend, que valida y lo reenvía a Cloudinary | Un único límite de confianza y validación antes de enviar | Duplica tráfico y carga del backend; el servidor recibe todos los bytes |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A: endpoint autenticado que entrega firma de corta duración y parámetros acotados (carpeta UrbanPulse, tipo `image`, formatos permitidos y `public_id` único generado por servidor). La firma no sustituye la autorización ni los límites de tamaño/cantidad. Validar el contenido real, tamaño y dimensiones antes de asociar el activo; no confiar solo en el MIME del navegador. Persistir `asset_id` inmutable, `public_id`, formato, bytes, dimensiones y URL HTTPS; generar miniaturas con transformaciones. La [documentación de Cloudinary](https://cloudinary.com/documentation/client_side_uploading) recomienda generar la firma en servidor para casos sensibles, evitando exponer el API secret.
+- **Consecuencias:** Crear la referencia en BD solo tras confirmar la carga y verificar el activo y su contexto. Si falla la escritura en BD, borrar el activo remoto como compensación. Las eliminaciones remotas fallidas requieren reintento y conciliación para no dejar huérfanos. No sobrescribir activos existentes; la URL no será la identidad primaria. [Cloudinary documenta](https://cloudinary.com/documentation/upload_parameters) `asset_id` como identificador inmutable y `public_id` como referencia de entrega.
 - **Estado:** Propuesta
 
 ##### D-F2-03: Migración de los adjuntos actuales y comportamiento ante fallos del proveedor
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Los adjuntos actuales viven en disco local y pueden incluir PDF. Una migración destructiva o caída del proveedor podría dejar incidencias sin evidencia; el registro de la incidencia debe poder continuar sin imagen.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Migrar todos los ficheros al corte y retirar el origen local | Un solo proveedor tras el corte | Operación larga y arriesgada; exige verificar objetos y rollback; puede incluir PDF |
+| B | Mantener lectura de adjuntos antiguos y usar Cloudinary solo para nuevas imágenes | Sin migración masiva ni corte destructivo; transición incremental | Conviven dos rutas y se mantiene almacenamiento local para PDF/legado |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B. No borrar ni mover en masa los ficheros actuales en esta iteración. Leer registros antiguos desde `filePath` y los nuevos mediante el proveedor; una migración posterior requiere checksum, recuento, verificación de descarga y reversión.
+- **Consecuencias:** Si Cloudinary falla, no se confirma una imagen inexistente: se muestra un error recuperable y el usuario puede reintentar; el reporte/incidencia podrá guardarse sin imagen, conforme a RA3. Las evidencias ya guardadas siguen sirviéndose desde su referencia. Añadir métricas de éxito/error y conciliación periódica de activos huérfanos.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+- `POST /api/attachments/upload-signature` (autenticado): devuelve firma y parámetros acotados, nunca el API secret. Valida rol, usuario/incidencia, límite de imágenes y contexto.
+- `POST /api/incidents/{incidentId}/attachments` (autenticado): recibe referencia de Cloudinary, comprueba datos con el proveedor y crea `Attachment`; no acepta una URL arbitraria como prueba de carga.
+- `GET /api/incidents/{incidentId}/attachments` mantiene autorización y entrega URL HTTPS o URL firmada según política de acceso que decida el cliente. `DELETE /api/attachments/{id}` elimina o marca para borrado remoto y reintenta fallos.
+- Ampliar `Attachment` con `storageProvider`, `assetId`, `publicId`, `secureUrl`, dimensiones y estado de borrado; conservar `filePath` para legado (`storageProvider=LOCAL`). La clave y firma efímera nunca se persisten.
+- Límite propuesto: máximo actual de 4 evidencias por carga y 10 MB por archivo, sujeto a confirmación de cuenta; definir límite de píxeles y formatos JPEG/PNG/WEBP. PDF no entra en esta API de imágenes.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- ¿Las fotos deben ser públicas mediante URL HTTPS o privadas y servidas con URL firmada? ¿Se permiten caras/matrículas u otros datos personales y cuál es la retención?
+- ¿Se migran los PDF en una fase posterior? ¿Qué cuenta y presupuesto de Cloudinary se autoriza?
+- ¿Se mantienen 4 archivos/10 MB y puede registrarse el reporte si falla la carga? Propuesta: sí.
 
 ### 6.4. Unificación de reportes en una incidencia normalizada (F3)
 
@@ -1114,49 +1126,51 @@ Enunciado: "Entorno de observabilidad de la aplicación que combine k6, Micromet
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+El backend ya incluye Spring Boot Actuator y Micrometer Prometheus. ADR-13 restringe por defecto Actuator a `health`; la exposición anónima de `/actuator/prometheus` solo se activa mediante el perfil `k6`. Prometheus y Grafana están disponibles localmente bajo el perfil Compose `observability`, enlazados a loopback. Hay escenarios k6 y un dashboard provisionado que miden latencia HTTP, JVM, hilos y HikariCP; `docs/resultados-k6.md` registra entorno, repeticiones y límites observados. `X-Request-ID` se usa en respuestas de error, pero falta estandarizarlo y los logs estructurados entre todos los componentes. Los nuevos microservicios también deben instrumentarse con la misma convención.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Conservar la pila de ADR-13 y extenderla a cada servicio: métricas HTTP/JVM, conexiones de BD, health/readiness y métricas de consumidor/eventos donde aplique; logs JSON con timestamp UTC, nivel, servicio, entorno, `X-Request-ID` y UUID de incidencia cuando exista. Propagar el identificador entre llamadas y mensajes (coordinar D-RA2-02 y D-F5-01). Usar etiquetas acotadas (método, plantilla de ruta, estado), nunca URLs con IDs arbitrarios, usuarios/email, tokens o texto de reporte. Añadir paneles por servicio y alertas locales basadas en §4.1. k6 comprobará lecturas, escrituras y flujos relevantes con resultados repetidos y configuración conservada. Prometheus/Grafana seguirán siendo locales hasta definir observabilidad de despliegue real; el perfil `k6` no se activará en entornos accesibles desde Internet.
 
 #### Decisiones
 
 ##### D-RA4-01: Pila de observabilidad: métricas, logs estructurados y dashboards
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Hay que observar el monolito y dos servicios distribuidos, seguir peticiones/eventos y evitar que un endpoint de administración abierto publique detalles internos.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Extender Actuator/Micrometer + Prometheus/Grafana local y añadir logs JSON correlacionados | Reutiliza ADR-13 y el stack provisionado; métricas y gráficas comparables | Configurar cada servicio, controlar cardinalidad y administrar retención |
+| B | Sustituir por plataforma gestionada y agente de logs centralizados | Retención y operación centralizadas | Coste, credenciales, dependencia y configuración cloud fuera de alcance actual |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A para desarrollo, pruebas e integración local. En cada servicio solo health no sensible por defecto; métricas detalladas por rol/canal de gestión. El perfil anónimo `k6` solo local y enlazado a loopback. Logs JSON a stdout para que Docker los recoja.
+- **Consecuencias:** Extender configuración, dashboards y operación; establecer redacción de datos sensibles y límites de cardinalidad. ADR-13 continúa vigente y se amplía, no se sustituye, mientras no cambie el modelo de seguridad. En producción se debe decidir un canal de scraping autenticado/privado.
 - **Estado:** Propuesta
 
 ##### D-RA4-02: Atributos de calidad, SLOs y escenarios k6
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Las mediciones actuales muestran capacidad distinta según carga y consulta; una cifra sin entorno reproducible induce a error. Los nuevos servicios y flujos asíncronos requieren métricas propias.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Conservar SLO medido y escenarios k6 reproducibles; publicar entorno, carga, repeticiones y percentiles | Comparable con la línea base y evidencia cuantitativa | Requiere mantener escenarios/datos; depende del hardware |
+| B | Fijar objetivo nominal independiente del entorno y medir una sola pasada | Fácil de comunicar y ejecutar | No es reproducible ni respaldado por las mediciones; oculta variabilidad |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A. Usar en el entorno local de referencia 500 req/s durante 1 min, p95 < 500 ms, errores HTTP < 1 % y `dropped_iterations == 0`, en tres repeticiones; medir también endpoints de cada servicio y retraso de consumo de auditoría. `resultados-k6.md` sitúa 500 req/s como sostenible y 600 req/s en zona inestable en el equipo documentado. No extrapolar a producción.
+- **Consecuencias:** Añadir escenarios por servicio y un flujo integrado; guardar versiones, hardware, tamaño de BD, configuración, resumen k6 y export del dashboard. Si cambia el entorno, publicar una nueva línea base y no comparar sin contexto.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+No se añaden endpoints de negocio ni tablas. Cada servicio expone health/readiness con configuración segura; métricas técnicas quedan en Actuator. El contrato JSON de log incluye `timestamp`, `level`, `service`, `environment`, `requestId`, `incidentId` opcional y `message` sin datos personales. Métricas mínimas: tasa/latencia HTTP por plantilla y estado; salud JVM y BD; consumidor: mensajes procesados, reintentos, errores y antigüedad del mensaje pendiente. No usar UUIDs, IDs ni usuario como etiquetas Prometheus.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- ¿Qué canal de métricas autenticado/privado se usará en despliegue real y cuánto se retendrán métricas y logs?
+- ¿Qué SLO de disponibilidad y ventana de servicio exige el cliente? No se fija hasta contar con despliegue representativo.
+- ¿Qué métricas de negocio se aprueban sin exponer datos personales (por ejemplo, recuentos agregados por estado/distrito)?
 
 ## 7. Diseño propuesto: visión de conjunto
 
@@ -1228,11 +1242,13 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 
 **Panel (F1):** solo muestra datos que ya ve el personal municipal; el filtro "asignadas a mí" usa el usuario de la sesión y no un identificador enviado por el cliente.
 
+**Imágenes (F2):** las credenciales de Cloudinary permanecen en backend. La entrega pública o privada, retención, región de tratamiento y manejo de caras/matrículas se validarán con el cliente antes de habilitar el proveedor. No se registran URLs firmadas ni datos personales en logs.
+
 **Auditoría (F5):** los eventos solo identifican al actor por su UUID y su rol; no llevan nombre, email, IP ni contraseñas. El registro de auditoría describe la actividad de personas identificables (personal municipal y ciudadanía), así que solo lo consultan `AUDITOR` y `ADMIN`, y `GET /api/incidents/{id}/status-changes` sigue sin mostrar el actor. El plazo de retención y una posible anonimización posterior están pendientes de decidir con el cliente (D-F5-03).
 
 ### 7.7. Operación, observabilidad y despliegue
 
-[Contenedores, configuración externa, métricas, logs estructurados, alertas y despliegue].
+La configuración de Cloudinary se inyecta como secreto del backend por entorno y no se almacena en Git, frontend, imágenes Docker ni logs. Se conserva el perfil Compose local `observability` de ADR-13; Prometheus y Grafana se publican solo en loopback durante desarrollo. El perfil `k6` expone métricas anónimas solo en pruebas locales aisladas; un despliegue externo necesita scraping privado/autenticado. Los servicios escriben logs JSON a stdout con `X-Request-ID` propagado y los identificadores de dominio permitidos, con retención configurada por entorno. Los dashboards muestran p95/tasa de error y salud/capacidad por servicio, pool de BD y consumidor de auditoría. Si Cloudinary falla, la carga de imágenes informa un error recuperable y permite guardar el reporte sin adjunto; los fallos de borrado generan reintento y conciliación.
 
 ## 8. Registro de decisiones
 
@@ -1246,9 +1262,9 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | D-F1-01 | Alcance del dashboard frente a Explorar y Analítica, y vista por rol | F1 | Propuesta | Sí |
 | D-F1-02 | Indicadores y endpoint de agregados | F1 | Propuesta | No |
 | D-F1-03 | Carga de muchas incidencias en el mapa | F1 | Propuesta | Sí |
-| D-F2-01 | Proveedor externo de imágenes | F2 | Propuesta | [Sí / No] |
-| D-F2-02 | Flujo de subida, validación, miniaturas y borrado | F2 | Propuesta | [Sí / No] |
-| D-F2-03 | Migración de los adjuntos actuales y comportamiento ante fallos del proveedor | F2 | Propuesta | [Sí / No] |
+| D-F2-01 | Proveedor externo de imágenes | F2 | Propuesta | Sí (ADR-15 propuesto en #82) |
+| D-F2-02 | Flujo de subida, validación, miniaturas y borrado | F2 | Propuesta | No (detalle de D-F2-01) |
+| D-F2-03 | Migración de los adjuntos actuales y comportamiento ante fallos del proveedor | F2 | Propuesta | No (política de transición/degradación) |
 | D-F3-01 | Modelo de reporte ciudadano frente a incidencia normalizada | F3 | Propuesta | Sí |
 | D-F3-02 | Criterio y modo de agrupación de reportes | F3 | Propuesta | Sí |
 | D-F3-03 | Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias | F3 | Propuesta | Sí |
@@ -1272,8 +1288,8 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | D-RA2-02 | Identificador de correlación en respuestas y logs | RA2 | Propuesta | [Sí / No] |
 | D-RA3-01 | Patrones de resiliencia por componente | RA3 | Propuesta | [Sí / No] |
 | D-RA3-02 | Health checks, readiness y degradación visible en la interfaz | RA3 | Propuesta | [Sí / No] |
-| D-RA4-01 | Pila de observabilidad: métricas, logs estructurados y dashboards | RA4 | Propuesta | [Sí / No] |
-| D-RA4-02 | Atributos de calidad, SLOs y escenarios k6 | RA4 | Propuesta | [Sí / No] |
+| D-RA4-01 | Pila de observabilidad: métricas, logs estructurados y dashboards | RA4 | Propuesta | No (amplía ADR-13 sin sustituirlo) |
+| D-RA4-02 | Atributos de calidad, SLOs y escenarios k6 | RA4 | Propuesta | No (umbrales derivados de `resultados-k6.md`) |
 
 ### 8.1. Decisiones arquitectónicas derivadas
 
@@ -1282,6 +1298,16 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 | Decisión | ADR |
 |---|---|
 | [...] | [...] |
+
+### 8.2. Reserva propuesta para la issue #82
+
+Las reservas se realizan antes de convertir propuestas aceptadas en ADR. Propuesta de Mario para confirmar y registrar en [#82](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/82):
+
+| Número propuesto | Decisión | Relación con ADR existente | Estado |
+|---|---|---|---|
+| ADR-15 | Imágenes de incidencias en Cloudinary y transición de adjuntos (D-F2-01) | Amplía ADR-07 para nuevas imágenes; mantiene legado/PDF | Pendiente de confirmar en #82 |
+
+D-RA4-01/02 amplían ADR-13 y no requieren número nuevo mientras no cambie su decisión de seguridad. No crear ADR-15 ni enlazarlo como aceptado antes de validar el diseño con el cliente.
 
 ## 9. Plan de implementación e hitos
 
@@ -1315,10 +1341,26 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 
 **Dependencias de F1 y F3:** D-RA1-01 (formato de página), D-ARQ-04 (cambios de esquema), D-F5-01 y D-F5-02 (sobre de los eventos y tabla de salida). F1 usa `reportCount` de F3, así que F3 empieza antes.
 
+**Imágenes en Cloudinary (F2):**
+
+1. Cerrar con el cliente política de acceso/retención y confirmar la reserva propuesta ADR-15 en #82.
+2. Añadir abstracción de almacenamiento y carga firmada, con validación de propiedad, formato, tamaño y dimensiones.
+3. Adaptar `Attachment`/API para coexistir con ficheros locales y PDF, y añadir compensación/reintento ante fallos remotos.
+4. Migrar datos solo si se aprueba posteriormente, con verificación y reversión.
+
+**Observabilidad (RA4):**
+
+1. Acordar el contrato de correlación de logs con RA2 y los eventos de auditoría, y propagar `X-Request-ID` entre servicios.
+2. Instrumentar servicios y consumidor; provisionar paneles y alertas locales sin exponer métricas en despliegues externos.
+3. Añadir escenarios k6 para nuevos endpoints/servicios, ejecutar tres pasadas y actualizar `resultados-k6.md` con configuración y evidencias.
+
 ## 10. Estrategia de verificación
 
 | Requisito | Prueba o experimento | Entorno y datos | Métrica y umbral | Evidencia esperada |
 |---|---|---|---|---|
+| RA4-F2 | Subida autorizada, carga inválida, caída de Cloudinary y fallo al guardar metadatos | Local/proveedor de prueba; archivos válidos e inválidos; sin borrar legado | No persiste URL arbitraria; secretos ausentes del frontend/logs; error recuperable y limpieza/reintento comprobables | Informe de integración, logs redactados y estado de activos en proveedor/BD |
+| RA4-OBS-1 | Ejecutar k6 y consultar métricas y logs correlacionados | Entorno B de `resultados-k6.md`, base `urbanpulse_k6`, tres repeticiones | 500 req/s durante 1 min; p95 < 500 ms; errores < 1 %; `dropped_iterations = 0`; mismo `X-Request-ID` entre saltos instrumentados | Informe k6, export de Grafana/Prometheus y muestra JSON sin datos personales |
+| RA4-OBS-2 | Parar un servicio/BD o bloquear consumidor y observar recuperación | Compose local con servicios de la iteración 2 | Health refleja indisponibilidad; fallo identificable; tras recuperar no se pierden eventos y se elimina el retraso | Paneles, logs correlacionados y resultado del consumidor |
 | RQ-... | [k6, integración, fallo inyectado] | [...] | [...] | [Informe, logs, test en CI] |
 
 ## 11. Riesgos y problemas abiertos
