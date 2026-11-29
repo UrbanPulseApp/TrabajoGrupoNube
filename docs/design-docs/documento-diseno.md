@@ -114,17 +114,17 @@ Los umbrales deben salir del enunciado, de una negociación o de una medición (
 
 | ADR | Título | Áreas que pueden afectarlo | Qué cambia | Propuesta |
 |---|---|---|---|---|
-| ADR-01 | React para el frontend | F1, F5 | F5: el dashboard de auditoría es una página más de la SPA. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-01 | React para el frontend | F1, F5 | F5: el dashboard de auditoría es una página más de la SPA. F1: el panel (`/panel`) es otra página de la SPA y añade una librería de agrupación de marcadores para Leaflet. [...] | F5: Sigue vigente. F1: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-02 | Spring Boot, monolito modular | ARQ | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-03 | PostgreSQL en Docker con JPA | ARQ, F4, F5 | F5: la auditoría tiene su propia instancia de PostgreSQL. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-04 | Degradación controlada de fuentes externas | RA3, F2, F4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). F3: nuevo estado terminal `MERGED` desde `REPORTED` y `VALIDATED` (D-F3-03), y `ia-contexto.md` se alinea con el código y `acuerdo-api.md` (D-F3-05). [...] | F5: Sigue vigente. F3: Sigue vigente, ampliada por el ADR de F3. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-06 | Manejador global de excepciones y ApiError | RA2 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-07 | Almacenamiento de adjuntos en disco | F2 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-08 | Paginación y filtrado para mapas | RA1, F1 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-10 | Identificadores UUID contra IDOR | RA2, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-11 | Detección preventiva de duplicados | F3, F4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-12 | Autenticación multirol y RBAC | ARQ, F5 | F5: se añade el rol `AUDITOR` (seis roles) (D-F5-05). [...] | F5: Sustituida o complementada, según #83. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-08 | Paginación y filtrado para mapas | RA1, F1 | F1: el mapa pide solo el área visible con los filtros comunes, avisa si se recorta y agrupa los marcadores, en lugar de pedir todo el mundo con `limit=5000` (D-F1-03). [...] | F1: Sigue vigente, ampliada (coordinar con D-RA1-01). [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-10 | Identificadores UUID contra IDOR | RA2, F3, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. F3: `Report` usa UUID y `GET /api/reports/{id}` comprueba que el reporte sea del usuario o que consulte personal municipal. [...] | F5: Sigue vigente. F3: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-11 | Detección preventiva de duplicados | F3, F4 | F3: la detección preventiva pasa a ser el momento en que el ciudadano se suma a una incidencia existente; incluye `REOPENED` y usa un radio configurable único (D-F3-02). [...] | F3: Sigue vigente; el ADR de F3 la amplía y la cita. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-12 | Autenticación multirol y RBAC | ARQ, F1, F5 | F5: se añade el rol `AUDITOR` (seis roles) (D-F5-05). F1: sin roles nuevos; `TECHNICIAN` accede al panel y a sus indicadores (D-F1-01). [...] | F5: Sustituida o complementada, según #83. F1: no la cambia. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-13 | Observabilidad local con el perfil k6 | RA4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-14 | Aislamiento de la base de datos de tests | ARQ | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 
@@ -234,63 +234,122 @@ Enunciado: "Dashboard para los operadores municipales y técnicos con un mapa qu
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+- **Páginas:** `/` (`ExplorePage`, pública: mapa y lista con panel superior), `/incidencias/:id`, `/reportar`, `/historico` y `/analitica` (`AnalyticsPage`, solo `OPERATOR`, `ADMIN` y `ANALYST` según `CAN_ANALYTICS` en `AuthContext.jsx`). No hay una vista de trabajo para el personal municipal.
+- **Mapa:** `getMapIncidents` (`IncidentService.js`) pide `GET /api/incidents/map` con un *bounding box* de todo el mundo y `limit=5000`, y el backend devuelve como máximo las 5000 más recientes. `MapIncidentResponse` incluye la descripción completa. `IncidentMarkersLayer` pinta un marcador por incidencia, sin agrupación (solo hay `leaflet` y `react-leaflet` en `package.json`). El endpoint no está documentado en `acuerdo-api.md`.
+- **Filtros:** `ExplorePage` filtra en el navegador (estado, categoría y texto) sobre las incidencias ya descargadas, y sus contadores se calculan con esa misma lista. Si hubiera más de 5000 incidencias, los filtros y los contadores serían incorrectos sin avisar.
+- **Indicadores:** `GET /api/analytics/summary` (`OPERATOR`, `ADMIN`, `ANALYST`) devuelve totales por estado, categoría y distrito y altas en 7 y 30 días, siempre sobre toda la tabla y sin filtros. El distrito sale de `UrbanContext`, que puede faltar si falló el enriquecimiento.
+- **Técnicos:** `Assignment` guarda `technicianId`, pero ningún endpoint lista las incidencias asignadas a un técnico; solo se consultan las asignaciones de una incidencia concreta. `TECHNICIAN` no tiene acceso a la analítica.
+- **Prioridad:** `Incident` no tiene campo de prioridad.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Una página nueva, **Panel** (`/panel`), solo para `OPERATOR`, `TECHNICIAN` y `ADMIN`, con tres zonas que comparten los mismos filtros: indicadores arriba, mapa con las incidencias y lista paginada de trabajo. Al cambiar un filtro se actualizan las tres, porque el backend aplica la misma consulta a la lista, al mapa y a los indicadores. `ExplorePage` sigue siendo la vista pública del ciudadano y `/analitica`, el análisis territorial e histórico del analista.
+
+Esquema de la página (orientativo):
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ Filtros: estado · categoría · distrito · fechas · asignadas a mí │
+├────────────┬────────────┬────────────┬────────────┬──────────────┤
+│ Pendientes │ Sin asignar│ En curso   │ Resueltas  │ Tiempo medio │
+│ de validar │            │            │ (periodo)  │ de resolución│
+├────────────┴────────────┴────────────┴─┬──────────┴──────────────┤
+│                                        │ Lista de trabajo        │
+│   Mapa: marcadores agrupados por zona  │ (paginada, ordenable)   │
+│   y color por estado                   │ · incidencia, estado,   │
+│                                        │   reportes, antigüedad  │
+└────────────────────────────────────────┴─────────────────────────┘
+```
+
+Patrones y técnicas evaluados:
+
+| Patrón o técnica | ¿Se usa? | Motivo |
+|---|---|---|
+| Especificación de consulta compartida (JPA `Specification`) | Sí | Un único objeto de filtros genera la consulta de la lista, del mapa y de los indicadores, así que los números siempre coinciden con lo que se ve. |
+| Agregación en la base de datos | Sí | Los indicadores se calculan con `GROUP BY` y no descargando incidencias al navegador. |
+| Agrupación de marcadores en el cliente | Sí | Mantiene el mapa legible con cientos de incidencias en la misma zona. |
+| Composición de APIs o pasarela | No | El panel solo usa datos del monolito; no llama a la auditoría ni al contexto externo para pintarse (D-RA3-02). |
+| CQRS o réplica de lectura | No por ahora | El volumen actual no lo justifica; se reevaluará con mediciones de k6 (D-RA4-02). |
 
 #### Decisiones
 
 ##### D-F1-01: Alcance del dashboard frente a Explorar y Analítica, y vista por rol
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Ya hay un mapa público (`ExplorePage`) y una página de indicadores (`/analitica`). Hay que decidir si el dashboard es una página nueva o una ampliación de alguna de ellas, y qué ve cada rol. Afecta a la seguridad (qué datos internos llegan a vistas públicas) y a la estructura del frontend.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Ampliar `ExplorePage` con bloques que solo ve el personal municipal | Reutiliza la página que ya existe. | Mezcla la vista pública con la interna; llena la página de condiciones por rol; los endpoints públicos acabarían devolviendo datos internos. |
+| B | Página nueva `/panel` para el personal municipal, que reutiliza los componentes del mapa y de los filtros, con valores por defecto según el rol | Separa con claridad lo público de lo interno; permisos explícitos; cada rol ve primero su trabajo. | Una página más que mantener. |
+| C | Ampliar `/analitica` con el mapa y los filtros | Ya tiene indicadores. | La analítica es histórica y para `ANALYST`, que no gestiona incidencias; habría que abrirla a `TECHNICIAN`. |
+| D | Dashboard en Grafana | Gráficos sin programar. | Grafana es para la observabilidad técnica (D-RA4-01); no tiene los roles de la aplicación ni permite actuar sobre las incidencias. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B.
+  - **`OPERATOR` y `ADMIN`:** todas las incidencias activas por defecto, con accesos directos a "pendientes de validar" y "con sugerencias de agrupación" (F3).
+  - **`TECHNICIAN`:** por defecto, filtro "asignadas a mí" activado; puede quitarlo para ver el resto.
+  - `ANALYST`, `AUDITOR` y `CITIZEN` no ven el panel: tienen `/analitica`, el dashboard de auditoría (D-F5-06) y `ExplorePage`, respectivamente.
+- **Consecuencias:** Nueva ruta y entrada de menú para `IS_STAFF` (`AuthContext.jsx`), nuevas reglas en `SecurityConfiguration` y sin roles nuevos. `ExplorePage` y `/analitica` no cambian de propósito.
 - **Estado:** Propuesta
 
 ##### D-F1-02: Indicadores y endpoint de agregados
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** El enunciado pide "indicadores generales con datos" y filtrado. Si los indicadores no usan los mismos filtros que el mapa, el operador ve números que no cuadran con lo que tiene delante. Con la paginación de RA1, ya no se pueden calcular en el navegador.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Ampliar `GET /api/analytics/summary` con parámetros de filtro | Reutiliza el endpoint. | Sus permisos incluyen a `ANALYST` y no a `TECHNICIAN`; mezcla el análisis histórico con el trabajo diario; la respuesta crece con datos que la analítica no usa. |
+| B | Endpoint nuevo `GET /api/dashboard/summary` con los mismos filtros que la lista y el mapa, calculado en la base de datos | Indicadores coherentes con el mapa; permisos propios del panel. | Solapa en parte con la analítica (se comparte el repositorio de consultas). |
+| C | Calcular los indicadores en el navegador con las incidencias descargadas | Sin backend nuevo. | Incorrecto en cuanto la lista se pagina o se trunca; carga innecesaria en el cliente. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B.
+  - **Indicadores:** incidencias por estado activo (pendientes de validar, sin asignar, asignadas, en curso y reabiertas); altas y resoluciones en el periodo filtrado; tiempo medio hasta la validación y hasta la resolución en el periodo, calculado con `StatusChange` en el propio monolito; reparto por categoría y por distrito; incidencias con más reportes y sugerencias de agrupación pendientes (F3). Para el técnico, sus asignaciones por estado.
+  - **Filtros comunes** (lista, mapa e indicadores): estado (varios), categoría (varias), distrito, rango de fechas, texto, "asignadas a mí" (asignación activa con `technicianId` igual al usuario) y "con varios reportes". Las incidencias sin distrito aparecen como "Sin distrito".
+  - **Prioridad:** el enunciado no la pide. Si el cliente la quiere como filtro, se añade `Incident.priority` (`LOW`, `MEDIUM`, `HIGH`), opcional y fijada por el operador al validar. Queda como cuestión abierta.
+  - Los tiempos entre estados no se piden a la auditoría (D-F5-06): el panel operativo no debe depender de un servicio restringido y con consistencia eventual.
+- **Consecuencias:** Una clase de filtros y una `Specification` compartidas por `GET /api/incidents`, `GET /api/incidents/map` y `GET /api/dashboard/summary`. Si las consultas de agregados resultan lentas, se valorará una caché corta, siempre a partir de una medición con k6.
 - **Estado:** Propuesta
 
 ##### D-F1-03: Carga de muchas incidencias en el mapa
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Hoy el mapa descarga hasta 5000 incidencias de golpe, con descripción incluida, y pinta un marcador por cada una. Con más datos, el mapa se recorta sin avisar, la respuesta pesa más y el navegador se ralentiza. RA1 exige paginación en las lecturas masivas, pero paginar un mapa ("página 1 de 20") no tiene sentido para quien lo mira.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Mantener la carga actual (todo el mundo, límite 5000) | Sin cambios. | Se recorta sin avisar; no escala; incumple el espíritu de RA1. |
+| B | Pedir solo el área visible (*bounding box* del mapa) con los filtros, con un límite y un aviso de recorte, y agrupar los marcadores en el cliente | Reutiliza el endpoint con *bounding box* (ADR-08); poco desarrollo; la respuesta depende de lo que se ve. | Con poco zoom sobre toda la ciudad puede alcanzarse el límite; añade una librería de agrupación al frontend. |
+| C | Agregación en el servidor por cuadrícula según el zoom (recuentos por celda) y puntos individuales con zoom alto | Respuesta de tamaño constante con cualquier volumen. | Consultas más complejas; probablemente requiere PostGIS, que hoy no se usa. |
+| D | Mapa paginado | Cumple RA1 al pie de la letra. | Un mapa con una parte de los puntos engaña al usuario. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B, dejando C como evolución si las mediciones lo justifican.
+  - El panel pide `GET /api/incidents/map` con el área visible y los filtros comunes, y vuelve a pedir al mover el mapa (cancelando la petición anterior con `AbortController`, como ya se hace en `ExplorePage`).
+  - La respuesta indica cuántas incidencias hay en el área y si se ha recortado (`totalInBounds` y `truncated`); si se recorta, el mapa avisa de que hay que acercarse o filtrar.
+  - El DTO del mapa queda en lo mínimo para pintar (identificador, título, categoría, estado, coordenadas, fecha y `reportCount`); la descripción se pide al abrir la vista previa.
+  - Por defecto se muestran solo las incidencias activas.
+  - Los marcadores se agrupan en el cliente con una librería de agrupación para Leaflet.
+  - Se propone a D-RA1-01 considerar este endpoint una lectura acotada (límite y área), no masiva, y por eso no paginada. La lista de trabajo sí va paginada.
+- **Consecuencias:** Cambia el formato de respuesta de `GET /api/incidents/map` (de lista a objeto con `items`), que solo usa nuestro frontend; se documenta por fin en `acuerdo-api.md`. ADR-08 sigue vigente y se amplía.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+| Método y ruta | Cambio | Permisos | Paginado |
+|---|---|---|---|
+| `GET /api/dashboard/summary` | Nuevo. Indicadores del panel con los filtros comunes | `OPERATOR`, `TECHNICIAN`, `ADMIN` | No (agregados) |
+| `GET /api/incidents` | Modificado. Añade los filtros `district`, `assignedToMe`, `minReports` y estado y categoría múltiples. `assignedToMe` exige sesión | Público; `assignedToMe`, solo personal municipal | Sí |
+| `GET /api/incidents/map` | Modificado. Añade los filtros comunes; devuelve `items`, `totalInBounds` y `truncated`; quita `description` | Público | No (acotado por área y límite) |
+
+- **DTOs:** `DashboardSummaryResponse` (nuevo) y `MapIncidentsResponse` (nuevo, envuelve a `MapIncidentResponse`).
+- **Datos:** sin tablas nuevas. `Incident.priority` solo si el cliente lo pide. `reportCount` viene de F3.
+- **Frontend:** `DashboardPage` (`/panel`), entrada de menú para `IS_STAFF`, servicio en `frontend/src/services/` y librería de agrupación de marcadores.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- ¿Quiere el cliente un campo de prioridad para filtrar, o bastan el número de reportes y la antigüedad?
+- ¿Basta con actualizar el panel al cambiar filtros o mover el mapa, o se necesita refresco periódico? La propuesta no incluye actualizaciones en tiempo real.
+- ¿Qué indicadores considera imprescindibles el cliente para operadores y para técnicos?
 
 ### 6.3. Imágenes en un servicio externo (F2)
 
@@ -366,91 +425,183 @@ Enunciado: "Unificación en una única incidencia normalizada de los reportes de
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+- **`Incident` es una entidad plana** (`com.urbanpulse.entity`, tabla `incidents`): `id`, `title`, `description`, `category` (texto libre de hasta 80 caracteres), `latitude`, `longitude`, `status` y `createdAt`. No tiene reportes asociados, relación con otras incidencias, prioridad ni dirección.
+- **No se guarda quién reporta.** `IncidentService.create` no registra al usuario autenticado, aunque `POST /api/incidents` exige `CITIZEN`, `OPERATOR` o `ADMIN`. Por eso hoy no se puede ofrecer "mis reportes" ni avisar a quien reportó. Solo `Attachment` guarda su `uploader`.
+- **Cada envío crea una incidencia nueva.** Si dos vecinos avisan del mismo bache, hay dos incidencias, con dos historiales de `StatusChange`, dos posibles asignaciones y dos marcadores en el mapa, y los totales de `/api/analytics/summary` cuentan dos.
+- **Solo existe la detección preventiva de duplicados** (ADR-11): `GET /api/incidents/duplicates` prefiltra por *bounding box* y calcula la distancia con Haversine (radio por defecto de 50 m, categoría opcional). Busca solo en `REPORTED`, `VALIDATED`, `ASSIGNED` e `IN_PROGRESS` (`ACTIVE_STATUSES` en `IncidentService`), así que no tiene en cuenta `REOPENED`, que el frontend sí considera abierta (`OPEN_STATUSES` en `incidentMeta.js`). `ReportPage` consulta con 60 m y muestra "Ya hay un aviso a menos de 60 m", pero no vincula nada: si el ciudadano continúa, se crea otra incidencia; si desiste, su aviso no queda registrado en ningún sitio.
+- **No hay fusión ni separación** de incidencias, ni forma de deshacer un duplicado una vez creado.
+- **Notificaciones:** existe la entidad `Notification` (destinatario e incidencia), pero ningún cambio del ciclo de vida la genera; solo se crean con `POST /api/notifications`. Además, `GET /api/notifications/user/{userId}` recibe el usuario en la ruta en lugar de tomarlo de la sesión.
+- **Máquina de estados:** el código (`IncidentStatus.canTransitionTo`) y `acuerdo-api.md` coinciden e incluyen `ASSIGNED → VALIDATED` y `REOPENED → IN_PROGRESS`. `ia-contexto.md` describe otro conjunto de transiciones sin esas dos.
+- **Esquema:** se genera con `spring.jpa.hibernate.ddl-auto=update`, sin herramienta de migraciones (lo trata D-ARQ-04).
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Se separan dos conceptos que hoy son el mismo: el **reporte ciudadano** (`Report`, lo que envía cada persona, inmutable) y la **incidencia normalizada** (`Incident`, la unidad de trabajo que valida, asigna y cierra el personal municipal). Cada reporte pertenece a una sola incidencia y una incidencia agrupa uno o más reportes (N:1). El ciclo de vida, las asignaciones y el historial de estados siguen en la incidencia.
+
+Patrón principal: **Agregado** (*Aggregate*). `Incident` es la raíz del agregado y sus reportes forman parte de él: solo se añaden, se mueven o se cuentan a través de la incidencia, en una transacción local por agregado. Las referencias a otros agregados (el usuario que reporta, las asignaciones) son por UUID y no por relación de objetos, para que el modelo no dependa de dónde viva cada dato si más adelante se separa en servicios.
+
+Flujo propuesto:
+
+1. Al reportar, el ciudadano ve las incidencias cercanas de la misma categoría (la detección preventiva actual, ADR-11). Si elige una ("es la misma"), su reporte se añade a esa incidencia.
+2. Si no elige ninguna, el reporte crea una incidencia nueva en `REPORTED` y el sistema calcula **sugerencias de agrupación** con el mismo criterio.
+3. El operador revisa las incidencias en `REPORTED` con sus sugerencias y decide: fusionar, descartar la sugerencia o validar. Nada se fusiona sin una persona (*human-in-the-loop*).
+4. Cada reporte conserva el historial de las incidencias a las que ha pertenecido, cada ciudadano consulta sus reportes y todos los que reportaron reciben las notificaciones de la incidencia. Los cambios se publican como eventos de dominio hacia la auditoría (D-F5-01).
+
+Patrones evaluados:
+
+| Patrón | ¿Se usa? | Motivo |
+|---|---|---|
+| Agregado | Sí, patrón principal | La incidencia y sus reportes cambian juntos y deben ser coherentes (por ejemplo, el número de reportes). Una transacción por agregado. |
+| Referencia por identidad (UUID) | Sí | `Report.reporterId` y `Incident` se relacionan por UUID con `User`, igual que `Assignment.incidentId` hoy. Cumple RA2 y facilita separar servicios después. |
+| Eventos de dominio | Sí | Reportar, fusionar y separar se publican con el sobre y la tabla de salida de la auditoría (D-F5-01 y D-F5-02); F3 no añade infraestructura. |
+| Bloqueo optimista | Sí | Evita que una fusión y un reporte simultáneos sobre la misma incidencia se pisen (`@Version` en `Incident`). |
+| *Human-in-the-loop* | Sí | Principio del proyecto (ia-contexto, §1): el sistema sugiere y el operador decide. |
+| Saga | No | Todo ocurre en el monolito y en su base de datos; la fusión es una transacción local. |
+| CQRS para F3 | No | Las lecturas de reportes salen del mismo modelo; no hay un volumen que justifique otra base de datos. |
 
 #### Decisiones
 
 ##### D-F3-01: Modelo de reporte ciudadano frente a incidencia normalizada
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** El enunciado pide unificar los reportes de varios ciudadanos en una incidencia normalizada y poder seguir cada reporte hasta ella. Es un cambio del modelo de dominio: afecta a la creación de incidencias, al mapa, a los totales, a las notificaciones y a la auditoría, y equivocarse obliga a migrar datos otra vez.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Autorreferencia en `Incident`: los duplicados siguen siendo incidencias, con un campo `canonicalIncidentId` que apunta a la principal | Cambio mínimo; los endpoints actuales siguen igual. | Los duplicados conservan su propio ciclo de vida y aparecen en listados, mapa y totales salvo que se filtren en cada consulta; no distingue lo que dijo un ciudadano de la unidad de trabajo; permite cadenas de duplicados. |
+| B | Entidad nueva `Report` (reporte ciudadano) con relación N:1 con `Incident` (incidencia normalizada), dentro del agregado de la incidencia | Separa lo que se reporta de lo que se gestiona; el ciclo de vida solo existe en la incidencia; permite contar reportes, "mis reportes" y notificar a todos. | Hay que migrar las incidencias actuales (D-F3-05) y cambiar el alta, el contrato REST y el frontend. |
+| C | Tabla de agrupación muchos a muchos entre incidencias, o entre reportes e incidencias, con su historial | Muy flexible para reagrupar. | Un reporte podría estar en varias incidencias a la vez; complica las consultas y la propiedad de los datos sin que el enunciado lo pida. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B.
+  - **`Report`** (tabla `reports`): `id` (UUID), `incidentId` (UUID de la incidencia actual), `reporterId` (UUID del usuario), `description`, `category`, `latitude`, `longitude`, `createdAt` (UTC) y `linkType` (cómo se vinculó: `ORIGINAL`, `CITIZEN_CONFIRMED`, `MERGED` o `SPLIT`). El texto, la categoría y la ubicación del reporte no se modifican nunca: son lo que dijo el ciudadano.
+  - **`Incident`** pasa a ser la versión normalizada: `title`, `description`, `category` y la ubicación se copian del primer reporte y el operador puede corregirlas al validar. La ubicación no se recalcula como centroide de los reportes, para que el marcador no se desplace con cada reporte. Se añaden `reportCount` y `lastReportedAt` (se actualizan en la misma transacción que el reporte), `mergedIntoIncidentId` (D-F3-03) y `version` (bloqueo optimista).
+  - **`Attachment`** gana `reportId`: cada evidencia sigue colgando de la incidencia, pero recuerda de qué reporte viene, para moverla con él si se separa.
+- **Consecuencias:** El alta pasa a ser "crear un reporte"; la incidencia se crea como efecto de ese alta o ya existe. Las consultas de incidencias, el mapa y los totales dejan de contar duplicados sin filtros adicionales. Hay que migrar los datos (D-F3-05) y adaptar `ReportPage`, `IncidentDetailPage` y `acuerdo-api.md`.
 - **Estado:** Propuesta
 
 ##### D-F3-02: Criterio y modo de agrupación de reportes
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Hay que decidir cuándo dos reportes describen el mismo problema y quién lo decide. Un criterio demasiado amplio junta problemas distintos (dos farolas a 30 m) y uno demasiado estricto deja duplicados. La agrupación automática es irreversible para el ciudadano, que deja de ver "su" incidencia.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Agrupación automática: el backend vincula el reporte a la incidencia candidata más cercana si cumple el criterio | Sin trabajo para el operador; mapa limpio desde el primer momento. | Falsos positivos invisibles; contradice el principio *human-in-the-loop*; un error mezcla historiales y asignaciones. |
+| B | Solo manual: cada reporte crea una incidencia y el operador fusiona cuando detecta duplicados | Ningún error automático. | Es casi la situación actual: depende de que el operador encuentre los duplicados sin ayuda. |
+| C | Mixta: el ciudadano confirma al reportar y, si no, el sistema sugiere candidatas que el operador confirma o descarta | Aprovecha la detección preventiva que ya existe; nadie agrupa sin que una persona lo confirme; el operador decide en el momento de validar, que ya forma parte de su trabajo. | Hay que desarrollar las sugerencias y su revisión; los duplicados no confirmados siguen visibles hasta que el operador los revisa. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** C.
+  - **Criterio de candidata:** misma categoría, distancia menor o igual que el radio (prefiltro por *bounding box* y Haversine, como hoy) e incidencia en un estado activo: `REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` y, a diferencia de hoy, `REOPENED`. Mientras la incidencia está activa no hace falta ventana temporal; las incidencias resueltas o cerradas se tratan en D-F3-03.
+  - **Radio:** un único valor configurable (`REPORT_GROUPING_RADIUS_METERS`), con 50 m como valor inicial, que usan tanto el backend como `ReportPage` (hoy son 50 y 60 m). El valor es una hipótesis que se calibrará con los datos históricos de GECOR (H-F3-1) y se valida con el cliente; queda abierto un radio por categoría.
+  - **Confirmación del ciudadano:** si al reportar elige una candidata, el reporte se añade a ella (`CITIZEN_CONFIRMED`) y no se crea incidencia.
+  - **Sugerencias al operador:** si el reporte crea una incidencia nueva, el backend calcula sus candidatas al consultarlas (no se guardan) y el operador las ve en la incidencia en `REPORTED`. Si descarta una, se guarda el descarte para no volver a sugerirla.
+  - **Mismo ciudadano, misma incidencia:** se admite el reporte (puede aportar una foto nueva), pero `reportCount` cuenta personas distintas.
+- **Consecuencias:** `GET /api/incidents/duplicates` (ADR-11) se mantiene como paso de la confirmación del ciudadano y amplía los estados activos. Nuevos endpoints de sugerencias y descartes. El operador tiene una tarea más al validar.
 - **Estado:** Propuesta
 
 ##### D-F3-03: Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
-- **Alternativas:**
+- **Contexto:** Un reporte puede llegar cuando la incidencia cercana ya está resuelta o cerrada: puede ser que no se arregló bien o que es un problema nuevo en el mismo sitio. Además, el operador necesita fusionar duplicados que no se agruparon al reportar y separar reportes agrupados por error. Estas operaciones mueven reportes, adjuntos e historial entre incidencias y no se pueden deshacer sin dejar rastro.
+- **Alternativas para los reportes sobre incidencias terminadas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Siempre se crea una incidencia nueva | Sencillo; no altera incidencias terminadas. | Se pierde la pista de que el problema puede ser el mismo y haberse resuelto mal. |
+| B | Se reabre automáticamente la incidencia (`RESOLVED → REOPENED`) | Refleja enseguida que el problema sigue. | Un ciudadano reabre trabajo municipal sin revisión; si era otro problema, se mezclan historiales. |
+| C | Según el estado: si está `RESOLVED`, se sugiere al operador, que decide reabrir o crear una incidencia nueva; si está `CLOSED` o `REJECTED`, se crea una incidencia nueva que referencia a la anterior | Respeta la máquina de estados (`CLOSED` y `REJECTED` son finales) y el principio *human-in-the-loop*; conserva la relación entre ambas. | Un caso más en la revisión del operador. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Alternativas para fusionar:**
+
+| Alternativa | Descripción | Ventajas | Inconvenientes |
+|---|---|---|---|
+| A | La incidencia absorbida pasa a `REJECTED` con el motivo "duplicada de X" | No añade estados. | Mezcla rechazos reales con duplicados en los totales y en la auditoría; no hay enlace navegable a la incidencia principal. |
+| B | Estado terminal nuevo `MERGED`, con `mergedIntoIncidentId` apuntando a la incidencia principal | Semántica clara; los enlaces antiguos siguen funcionando y llevan a la principal; los totales excluyen las fusionadas. | Cambia la máquina de estados (ADR-05) y los filtros por estado. |
+
+- **Propuesta:** C para incidencias terminadas y B para fusionar.
+  - **Fusionar** (`POST /api/incidents/{targetId}/merge`, `OPERATOR` o `ADMIN`): los reportes y adjuntos de las incidencias absorbidas pasan a la principal (`linkType = MERGED`) y las absorbidas pasan a `MERGED`, con su historial de `StatusChange` intacto. Solo se pueden absorber incidencias en `REPORTED` o `VALIDATED`, para no cancelar trabajo en curso: si tiene una asignación activa, el operador la devuelve antes a `VALIDATED` (la transición `ASSIGNED → VALIDATED` ya existe). La principal debe estar en un estado activo. El motivo es obligatorio.
+  - **Separar** (`POST /api/incidents/{id}/split`, `OPERATOR` o `ADMIN`): el operador elige reportes de una incidencia y los mueve a una incidencia nueva (en `REPORTED`, con los datos del primero de ellos) o a otra existente activa (`linkType = SPLIT`). Sus adjuntos se mueven con ellos. La incidencia de origen conserva al menos un reporte. Deshacer una fusión es separar los reportes que llegaron con ella.
+  - **Concurrencia:** las dos operaciones modifican varias incidencias en una sola transacción local; es la excepción a "una transacción por agregado", aceptable porque todo vive en la misma base de datos y es una acción poco frecuente de un operador. El bloqueo optimista (`version`) devuelve `409 Conflict` si otra operación cambió alguna de las incidencias, y el operador repite la acción. Si llega un reporte confirmado para una incidencia que acaba de pasar a `MERGED`, se añade a la indicada en `mergedIntoIncidentId`.
+- **Consecuencias:** ADR-05 se amplía con `MERGED` (desde `REPORTED` y `VALIDATED`). Los filtros de estado, el mapa y los totales excluyen `MERGED` por defecto. `GET /api/incidents/{id}` de una incidencia fusionada devuelve `mergedIntoIncidentId` y el frontend redirige a la principal.
 - **Estado:** Propuesta
 
 ##### D-F3-04: Trazabilidad, notificaciones y eventos de auditoría
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
-- **Alternativas:**
+- **Contexto:** El enunciado pide trazabilidad entre los reportes y la incidencia normalizada. El ciudadano quiere saber qué pasa con lo que reportó aunque se haya unificado con otros, el operador necesita ver de dónde sale cada incidencia y la auditoría debe registrar quién fusionó o separó qué (D-F5-01).
+- **Alternativas para guardar el historial de vínculos:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | El monolito solo guarda el vínculo actual (`Report.incidentId`) y el historial queda en el microservicio de auditoría | Una sola fuente del historial. | La ficha de la incidencia y "mis reportes" dependerían de un servicio restringido a `AUDITOR` y `ADMIN`, con consistencia eventual; si la auditoría cae, se pierde la trazabilidad operativa. |
+| B | El monolito guarda el vínculo actual y su propio historial (`report_incident_links`) y además publica los eventos a la auditoría | La trazabilidad operativa no depende de otro servicio; mismo criterio que `StatusChange` en D-F5-04. | El historial queda en dos sitios, con propósitos distintos. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B.
+  - **Historial de vínculos** (`report_incident_links`): `reportId`, `fromIncidentId` (nulo en el alta), `toIncidentId`, `linkType`, `actorId`, `reason` y `linkedAt`. Se escribe en la misma transacción que el cambio.
+  - **Consulta:** el personal municipal ve los reportes de una incidencia (paginados, D-RA1-01); cada ciudadano ve sus reportes con el estado actual de la incidencia a la que pertenecen, aunque haya cambiado por una fusión. El público solo ve `reportCount`, nunca quién reportó (7.6).
+  - **Notificaciones:** cada cambio de estado de la incidencia, y cada fusión o separación que mueva un reporte, genera una notificación para cada persona distinta que reportó. Se generan con un *listener* del propio monolito después del *commit*: si falla, se registra en el log y no se deshace el cambio de estado (degradación controlada). Las notificaciones del usuario se consultan con la sesión (`/api/users/me/notifications`) y no con el `userId` en la ruta.
+  - **Eventos para la auditoría** (catálogo de D-F5-01, tema `urbanpulse.incident-events`, mismo sobre y misma tabla de salida):
+
+| Evento | Cuándo se publica | `incidentId` | `payload` |
+|---|---|---|---|
+| `ReportSubmitted` | Alta de un reporte | Incidencia a la que queda vinculado | `reportId`, `linkType` (`ORIGINAL` o `CITIZEN_CONFIRMED`) y categoría |
+| `IncidentsMerged` | Fusión | Incidencia principal | `sourceIncidentIds`, `movedReportIds` y `reason` |
+| `IncidentSplit` | Separación | Incidencia de origen | `targetIncidentId`, si es nueva, `movedReportIds` y `reason` |
+| `GroupingSuggestionDismissed` | El operador descarta una sugerencia | Incidencia revisada | `candidateIncidentId` |
+| `IncidentStatusChanged` (ya definido) | Paso de cada incidencia absorbida a `MERGED` | Incidencia absorbida | `previousStatus`, `newStatus = MERGED` y `reason` |
+
+  El actor es el usuario autenticado (UUID y rol); en `ReportSubmitted` es quien reporta. No se envían el texto del reporte ni datos personales.
+- **Consecuencias:** Tabla nueva en el monolito, notificaciones automáticas que hoy no existen y cuatro eventos más en el catálogo de F5. La auditoría puede reconstruir el historial completo de cualquier reporte.
 - **Estado:** Propuesta
 
 ##### D-F3-05: Migración de las incidencias existentes
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Las incidencias actuales (semilla `initial-data.json` y las creadas en pruebas) no tienen reportes ni quién las reportó. Además, la documentación describe dos máquinas de estados distintas. Hay que pasar al modelo nuevo sin perder datos ni dejar incidencias sin reporte.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Crear un reporte por cada incidencia existente (1:1) con sus mismos datos, sin agrupar las existentes | Todas las incidencias cumplen el invariante "al menos un reporte"; migración simple e idempotente. | `reporterId` queda vacío en los reportes migrados, porque hoy no se guarda; los duplicados existentes siguen ahí hasta que se fusionen. |
+| B | Crear los reportes y además ejecutar la agrupación sobre las existentes y fusionar automáticamente | Limpia los duplicados de golpe. | Fusiones sin revisión humana, contrarias a D-F3-02. |
+| C | No migrar: las incidencias antiguas quedan sin reportes | Sin trabajo de migración. | El código tendría que tratar dos tipos de incidencia para siempre. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A.
+  - Un proceso único e idempotente crea un `Report` (`linkType = ORIGINAL`, `reporterId` nulo) y su primera fila de `report_incident_links` para cada incidencia que no tenga reportes, y fija `reportCount = 1`. Los duplicados existentes aparecen como sugerencias de agrupación para que el operador decida.
+  - Se actualizan la carga inicial (`DatabaseDataLoader` e `initial-data.json`) y los guiones de k6 que usan `POST /api/incidents`.
+  - **Conciliación de la máquina de estados:** la fuente de verdad es `IncidentStatus.canTransitionTo`, que coincide con `acuerdo-api.md`. Se corrige `ia-contexto.md` y se añade `MERGED` en los tres sitios.
+  - Los datos abiertos históricos de GECOR no se tocan: no son reportes de usuarios de UrbanPulse.
+  - Cómo se aplican los cambios de esquema (hoy `ddl-auto=update`) lo decide D-ARQ-04.
+- **Consecuencias:** Los reportes migrados no tienen autor y no generan notificaciones. La migración se puede ejecutar varias veces sin duplicar reportes.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+**Monolito, endpoints:**
+
+| Método y ruta | Descripción | Permisos | Paginado |
+|---|---|---|---|
+| `POST /api/reports` | Nuevo. Crea un reporte; con `targetIncidentId` se añade a esa incidencia (confirmación del ciudadano) y sin él crea una incidencia nueva. Devuelve `reportId` e `incidentId` | `CITIZEN`, `OPERATOR`, `ADMIN` | No |
+| `POST /api/incidents` | Se mantiene durante la transición (frontend y k6) y crea internamente un reporte con su incidencia; se marca como obsoleto | `CITIZEN`, `OPERATOR`, `ADMIN` | No |
+| `GET /api/incidents/{id}/reports` | Reportes de una incidencia | `OPERATOR`, `TECHNICIAN`, `ADMIN` | Sí |
+| `GET /api/users/me/reports` | Reportes del usuario autenticado con el estado de su incidencia | Autenticado | Sí |
+| `GET /api/reports/{id}` | Detalle de un reporte con su historial de vínculos. Comprueba que sea del usuario o que quien consulta sea personal municipal (IDOR) | Autor, `OPERATOR`, `TECHNICIAN`, `ADMIN` | No |
+| `GET /api/incidents/{id}/grouping-suggestions` | Incidencias candidatas con su distancia, como máximo 10 | `OPERATOR`, `ADMIN` | No (acotado) |
+| `POST /api/incidents/{id}/grouping-suggestions/{candidateId}/dismiss` | Descarta una sugerencia | `OPERATOR`, `ADMIN` | No |
+| `POST /api/incidents/{targetId}/merge` | Fusiona `sourceIncidentIds` en la incidencia principal, con `reason` | `OPERATOR`, `ADMIN` | No |
+| `POST /api/incidents/{id}/split` | Mueve `reportIds` a una incidencia nueva o a `targetIncidentId`, con `reason` | `OPERATOR`, `ADMIN` | No |
+| `GET /api/users/me/notifications` | Notificaciones del usuario autenticado; sustituye a `GET /api/notifications/user/{userId}` | Autenticado | Sí |
+
+- **Modificados:** `IncidentResponse` y `MapIncidentResponse` añaden `reportCount`; `IncidentResponse` añade `mergedIntoIncidentId`. `IncidentStatus` añade `MERGED`. `GET /api/incidents/duplicates` incluye `REOPENED` y usa el radio configurable. En `SecurityConfiguration`, la regla pública `/api/users/**` (hoy solo cubre el registro, `POST /api/users`) se limita a ese `POST`, para que `/api/users/me/**` exija sesión.
+- **Errores:** `409 Conflict` por versión desactualizada o por estado no permitido en una fusión o separación; `ApiError` con `X-Request-ID`, como el resto.
+- **DTOs nuevos:** `CreateReportRequest`, `ReportResponse`, `ReportLinkResponse`, `GroupingSuggestionResponse`, `MergeIncidentsRequest` y `SplitIncidentRequest`.
+- **Datos:** tablas `reports`, `report_incident_links` y `grouping_dismissals`; `incidents` añade `report_count`, `last_reported_at`, `merged_into_incident_id` y `version`; `attachments` añade `report_id`.
+
+**Frontend:** `ReportPage` envía el reporte con la incidencia elegida; `IncidentDetailPage` muestra el número de reportes, las sugerencias y las acciones de fusionar y separar (operador) y redirige si la incidencia está fusionada; página "Mis reportes"; servicios en `frontend/src/services/`.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- Radio de agrupación: ¿50 m para todas las categorías o uno por categoría (por ejemplo, mayor para árboles caídos que para farolas)? Se calibrará con GECOR y se valida con el cliente.
+- ¿Se permite fusionar una incidencia ya asignada o en curso, o se mantiene la restricción a `REPORTED` y `VALIDATED`?
+- ¿Debe el número de reportes influir en la prioridad de la incidencia? Depende de si se añade el campo de prioridad (D-F1-02).
+- ¿Debe el ciudadano ver cuántas personas más han reportado su misma incidencia? La propuesta muestra solo el número.
 
 ### 6.5. Microservicio de contexto externo: Open Data y AEMET (F4)
 
@@ -1029,6 +1180,19 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | Tema `urbanpulse.incident-events`: `IncidentReported`, `IncidentStatusChanged`, `AssignmentCreated`, `AssignmentUpdated` y `AttachmentAdded` | Monolito (publica) y auditoría (consume) | Nuevo | Sobre de D-F5-01 | Interno, a través del broker | Sí |
 | Tema `urbanpulse.user-events`: `UserAccountCreated`, `UserRoleChanged` y `UserAccountDeactivated` | Monolito (publica) y auditoría (consume) | Nuevo | Sobre de D-F5-01 | Interno, a través del broker | Sí |
 | `POST /api/admin/users` | Monolito | Modificado: admite el rol `AUDITOR` | `CreateManagedUserRequest` | `ADMIN` | Sí |
+| `GET /api/dashboard/summary` | Monolito | Nuevo (F1) | `DashboardSummaryResponse` | `OPERATOR`, `TECHNICIAN`, `ADMIN` | Sí |
+| `GET /api/incidents` | Monolito | Modificado (F1): filtros `district`, `assignedToMe`, `minReports` y estado y categoría múltiples | `IncidentResponse` (añade `reportCount` y `mergedIntoIncidentId`) | Público; `assignedToMe`, personal municipal | Sí |
+| `GET /api/incidents/map` | Monolito | Modificado (F1): filtros comunes, respuesta con `items`, `totalInBounds` y `truncated`, sin `description` | `MapIncidentsResponse` | Público | No: cambia el formato de respuesta (solo lo usa nuestro frontend) |
+| `POST /api/reports` | Monolito | Nuevo (F3) | `CreateReportRequest`, `ReportResponse` | `CITIZEN`, `OPERATOR`, `ADMIN` | Sí |
+| `POST /api/incidents` | Monolito | Modificado (F3): crea internamente un reporte con su incidencia; obsoleto | `CreateIncidentRequest`, `IncidentResponse` | `CITIZEN`, `OPERATOR`, `ADMIN` | Sí |
+| `GET /api/incidents/{id}/reports` | Monolito | Nuevo (F3) | `ReportResponse` en la página común de D-RA1-01 | `OPERATOR`, `TECHNICIAN`, `ADMIN` | Sí |
+| `GET /api/users/me/reports` | Monolito | Nuevo (F3) | `ReportResponse` en la página común de D-RA1-01 | Autenticado | Sí |
+| `GET /api/reports/{id}` | Monolito | Nuevo (F3) | `ReportResponse` con `ReportLinkResponse` | Autor o personal municipal | Sí |
+| `GET /api/incidents/{id}/grouping-suggestions` y `POST .../{candidateId}/dismiss` | Monolito | Nuevo (F3) | `GroupingSuggestionResponse` | `OPERATOR`, `ADMIN` | Sí |
+| `POST /api/incidents/{targetId}/merge` | Monolito | Nuevo (F3) | `MergeIncidentsRequest`, `IncidentResponse` | `OPERATOR`, `ADMIN` | Sí |
+| `POST /api/incidents/{id}/split` | Monolito | Nuevo (F3) | `SplitIncidentRequest`, `IncidentResponse` | `OPERATOR`, `ADMIN` | Sí |
+| `GET /api/users/me/notifications` | Monolito | Nuevo (F3); sustituye a `GET /api/notifications/user/{userId}` | `NotificationResponse` en la página común de D-RA1-01 | Autenticado | No para quien use la ruta antigua |
+| Tema `urbanpulse.incident-events`: `ReportSubmitted`, `IncidentsMerged`, `IncidentSplit` y `GroupingSuggestionDismissed` | Monolito (publica) y auditoría (consume) | Nuevo (F3) | Sobre de D-F5-01 | Interno, a través del broker | Sí |
 
 ### 7.3. Datos: titularidad por servicio
 
@@ -1036,6 +1200,7 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 |---|---|---|
 | [...] | [...] | [...] |
 | Auditoría | PostgreSQL `urbanpulse_audit`, en su propio contenedor | Registro inmutable de eventos (`audit_events`) y proyecciones de consulta (`incident_status_history`) |
+| Monolito (F3) | PostgreSQL actual del monolito | Incidencias normalizadas, reportes ciudadanos (`reports`), historial de vínculos (`report_incident_links`) y descartes de sugerencias (`grouping_dismissals`) |
 
 ### 7.4. Matriz de fallos
 
@@ -1046,6 +1211,10 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | Broker de mensajes | No disponible | Los eventos quedan en `outbox_events` y el publicador reintenta; el flujo de incidencias no se bloquea | Parar el broker, cambiar estados, arrancarlo y comprobar que la tabla de salida se vacía y la auditoría recibe todos los eventos |
 | BD de auditoría | No disponible | El consumidor no confirma los mensajes, que siguen en la cola; el health check de la auditoría pasa a `DOWN` | Parar la BD, cambiar estados, recuperarla y comprobar que no falta ningún evento |
 | Mensaje de auditoría | Duplicado o con versión de esquema desconocida | El duplicado se descarta por `eventId`; el desconocido pasa a la cola de cartas muertas tras varios reintentos, con alerta | Test de integración que publica un evento dos veces y otro con una versión no soportada |
+| Fusión, separación o reporte simultáneos (F3) | Dos operaciones cambian la misma incidencia a la vez | El bloqueo optimista rechaza la segunda con `409 Conflict` y no se pierde ningún reporte; un reporte para una incidencia ya fusionada se añade a la principal | Test de integración con dos transacciones concurrentes sobre la misma incidencia |
+| Notificaciones a quienes reportaron (F3) | Falla la creación de notificaciones después del *commit* | El cambio de estado se mantiene; el fallo queda en el log con el `incidentId` | Test que fuerza un error en el *listener* y comprueba que el estado cambió |
+| Indicadores del panel (F1) | `GET /api/dashboard/summary` lento o con error | El mapa y la lista siguen funcionando; los indicadores muestran "no disponible" | Test del frontend con el endpoint simulado devolviendo error |
+| Mapa del panel (F1) | Más incidencias en el área visible que el límite | Se devuelven las más recientes con `truncated = true` y el mapa pide acercarse o filtrar | Test de integración con datos por encima del límite |
 
 ### 7.5. Seguridad
 
@@ -1054,6 +1223,10 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 ### 7.6. Privacidad y aspectos legales
 
 [Datos personales, retención, licencias de datos y condiciones de uso de proveedores externos].
+
+**Unificación de reportes (F3):** quién reporta es un dato personal. El público solo ve `reportCount`; los reportes de una incidencia solo los ve el personal municipal; cada ciudadano solo ve los suyos (`GET /api/reports/{id}` comprueba la propiedad); los eventos solo llevan el UUID de quien reporta, nunca el texto del reporte ni su email. Los reportes migrados no tienen autor (D-F3-05).
+
+**Panel (F1):** solo muestra datos que ya ve el personal municipal; el filtro "asignadas a mí" usa el usuario de la sesión y no un identificador enviado por el cliente.
 
 **Auditoría (F5):** los eventos solo identifican al actor por su UUID y su rol; no llevan nombre, email, IP ni contraseñas. El registro de auditoría describe la actividad de personas identificables (personal municipal y ciudadanía), así que solo lo consultan `AUDITOR` y `ADMIN`, y `GET /api/incidents/{id}/status-changes` sigue sin mostrar el actor. El plazo de retención y una posible anonimización posterior están pendientes de decidir con el cliente (D-F5-03).
 
@@ -1070,17 +1243,17 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | D-ARQ-03 | Acceso del frontend a los servicios (API Gateway) | ARQ | Propuesta | [Sí / No] |
 | D-ARQ-04 | Base de datos por servicio y gestión del esquema | ARQ | Propuesta | [Sí / No] |
 | D-ARQ-05 | Despliegue local, configuración externa y descubrimiento de servicios | ARQ | Propuesta | [Sí / No] |
-| D-F1-01 | Alcance del dashboard frente a Explorar y Analítica, y vista por rol | F1 | Propuesta | [Sí / No] |
-| D-F1-02 | Indicadores y endpoint de agregados | F1 | Propuesta | [Sí / No] |
-| D-F1-03 | Carga de muchas incidencias en el mapa | F1 | Propuesta | [Sí / No] |
+| D-F1-01 | Alcance del dashboard frente a Explorar y Analítica, y vista por rol | F1 | Propuesta | Sí |
+| D-F1-02 | Indicadores y endpoint de agregados | F1 | Propuesta | No |
+| D-F1-03 | Carga de muchas incidencias en el mapa | F1 | Propuesta | Sí |
 | D-F2-01 | Proveedor externo de imágenes | F2 | Propuesta | [Sí / No] |
 | D-F2-02 | Flujo de subida, validación, miniaturas y borrado | F2 | Propuesta | [Sí / No] |
 | D-F2-03 | Migración de los adjuntos actuales y comportamiento ante fallos del proveedor | F2 | Propuesta | [Sí / No] |
-| D-F3-01 | Modelo de reporte ciudadano frente a incidencia normalizada | F3 | Propuesta | [Sí / No] |
-| D-F3-02 | Criterio y modo de agrupación de reportes | F3 | Propuesta | [Sí / No] |
-| D-F3-03 | Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias | F3 | Propuesta | [Sí / No] |
-| D-F3-04 | Trazabilidad, notificaciones y eventos de auditoría | F3 | Propuesta | [Sí / No] |
-| D-F3-05 | Migración de las incidencias existentes | F3 | Propuesta | [Sí / No] |
+| D-F3-01 | Modelo de reporte ciudadano frente a incidencia normalizada | F3 | Propuesta | Sí |
+| D-F3-02 | Criterio y modo de agrupación de reportes | F3 | Propuesta | Sí |
+| D-F3-03 | Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias | F3 | Propuesta | Sí |
+| D-F3-04 | Trazabilidad, notificaciones y eventos de auditoría | F3 | Propuesta | No |
+| D-F3-05 | Migración de las incidencias existentes | F3 | Propuesta | No |
 | D-F4-01 | Datasets de Open Data Málaga seleccionados | F4 | Propuesta | [Sí / No] |
 | D-F4-02 | Integración con AEMET | F4 | Propuesta | [Sí / No] |
 | D-F4-03 | Base de datos propia y modelo normalizado | F4 | Propuesta | [Sí / No] |
@@ -1126,6 +1299,21 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 5. Dashboard de auditoría en el frontend y métricas del consumidor en Grafana.
 
 **Dependencias de F5:** D-ARQ-01 (broker), D-ARQ-02 (token de acceso), D-ARQ-03 (acceso del frontend), D-RA1-01 (paginación), D-RA2-02 (`X-Request-ID`) y D-F3-04 (eventos de fusión y separación).
+
+**Unificación de reportes (F3):**
+
+1. `reporterId` y entidad `Report` con la migración 1:1 de las incidencias existentes (D-F3-01 y D-F3-05).
+2. `POST /api/reports` con confirmación del ciudadano, radio configurable y `REOPENED` en la detección (D-F3-02).
+3. Sugerencias de agrupación, fusión y separación con bloqueo optimista y estado `MERGED` (D-F3-03).
+4. Historial de vínculos, "mis reportes", notificaciones a quienes reportaron y eventos hacia la auditoría (D-F3-04).
+
+**Panel de operadores y técnicos (F1):**
+
+1. Filtros comunes (`Specification`) en `GET /api/incidents` y `GET /api/incidents/map`, con área visible y aviso de recorte (D-F1-03).
+2. `GET /api/dashboard/summary` con los mismos filtros (D-F1-02).
+3. Página `/panel` con indicadores, mapa con marcadores agrupados y lista paginada, y vista por rol (D-F1-01).
+
+**Dependencias de F1 y F3:** D-RA1-01 (formato de página), D-ARQ-04 (cambios de esquema), D-F5-01 y D-F5-02 (sobre de los eventos y tabla de salida). F1 usa `reportCount` de F3, así que F3 empieza antes.
 
 ## 10. Estrategia de verificación
 
