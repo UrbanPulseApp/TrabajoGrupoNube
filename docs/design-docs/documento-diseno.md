@@ -548,11 +548,46 @@ Enunciado: "Microservicio de auditoría, con base de datos también independient
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+- **`StatusChange`** (`com.urbanpulse.entity`, tabla `status_changes` en la BD del monolito, ADR-05): `id`, `incidentId`, `previousStatus`, `newStatus`, `actorId`, `reason` y `changedAt` (`LocalDateTime`, sin zona horaria). Se escribe en tres puntos: `IncidentService.create` (alta en `REPORTED`), `IncidentService.transition` y `AssignmentService.registerStatusChange` (paso a `ASSIGNED`).
+- **`actorId` no se rellena en ninguno de esos tres puntos** y no se guarda el rol del actor: hoy no se sabe qué usuario hizo cada cambio, que es justo lo que pide el enunciado.
+- **Consulta:** `GET /api/incidents/{id}/status-changes` es pública (`permitAll`), devuelve una lista sin paginar y `StatusChangeResponse` no incluye el actor. La pide `getIncidentStatusChanges` (`IncidentService.js`) y la muestra `Timeline.jsx` en `IncidentDetailPage`.
+- **Cambios sin histórico:** actualizaciones y notas de las asignaciones, adjuntos, y altas, roles y desactivación de cuentas.
+- **Roles (`Role`):** `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN` y `ANALYST`; no existe `AUDITOR`. Las reglas están en `SecurityConfiguration` y en los arrays `CAN_*` de `AuthContext.jsx`. Solo `ADMIN` crea cuentas municipales (ADR-12).
+- **Correlación:** `X-Request-ID` solo lo genera `GlobalExceptionHandler` cuando hay un error (un UUID nuevo por respuesta). No existe en las peticiones correctas ni llega a los logs.
+- **Observabilidad:** Actuator expone solo `health`; las métricas para Prometheus se activan con el perfil `k6`, y Prometheus y Grafana ya están en `docker-compose.yml` (ADR-13).
+- **Infraestructura:** no hay broker de mensajes ni servicio de auditoría.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Patrón principal: **CQRS** (*Command Query Responsibility Segregation*). La auditoría es una vista de solo consulta con su propia base de datos (*Database per Service*), construida a partir de los **eventos de dominio** que publica el agregado Incidencia. Separar la escritura (el monolito, dueño de la incidencia) de la lectura (la auditoría) permite que cada lado tenga el modelo que necesita: el monolito sigue optimizado para gestionar incidencias y la auditoría guarda un historial completo e inmutable, preparado para consultas como `findIncidentHistory`, sin cargar la BD operativa.
+
+Flujo propuesto:
+
+1. El monolito cambia la incidencia y, en la misma transacción local, guarda el evento de dominio (por ejemplo, `IncidentStatusChanged`) en una tabla de salida (D-F5-02).
+2. Un publicador envía el evento a un tema del broker (publicación/suscripción). El monolito no conoce a la auditoría.
+3. El nuevo microservicio de auditoría consume el tema con una **suscripción duradera**, guarda el evento en su BD de solo inserción y actualiza sus proyecciones de consulta (D-F5-03).
+4. Auditores y administradores consultan el historial y el dashboard a través de la API paginada del microservicio (D-F5-05 y D-F5-06).
+
+Patrones evaluados:
+
+| Patrón | ¿Se usa? | Motivo |
+|---|---|---|
+| CQRS | Sí, patrón principal | La auditoría solo lee: su modelo de consulta se construye con eventos de dominio y no comparte tablas con el modelo de escritura del monolito. |
+| Base de datos por servicio | Sí | El enunciado exige una BD independiente; además, ningún otro servicio depende del esquema de la auditoría ni la carga con sus consultas. |
+| Eventos de dominio | Sí | El agregado Incidencia publica lo que le ocurre y la auditoría es un suscriptor más, sin que el monolito sepa quién escucha. |
+| Paso de mensajes pub/sub con suscripción duradera | Sí | El monolito no espera a la auditoría para responder (sin acoplamiento temporal). Si la auditoría cae, el broker guarda los mensajes y los entrega al volver. |
+| API de comprobación de estado, agregación de logs y trazas distribuidas | Sí | Saber si el consumidor está vivo y seguir cada cambio desde la petición hasta el registro de auditoría. |
+| Token de acceso | Sí, pendiente de D-ARQ-02 | El microservicio comprueba la identidad y el rol sin compartir la sesión del monolito. |
+| Saga | No | No hay una operación de negocio que actualice varios servicios ni nada que compensar: la auditoría solo registra lo que ya ha ocurrido y nunca rechaza un cambio. |
+| Apertura de circuitos (*circuit breaker*) | No | El monolito no llama a la auditoría por REST; no hay llamada síncrona que cortar. |
+| API Gateway y composición de APIs | No en F5 | El acceso del frontend a los servicios es una decisión transversal (D-ARQ-03), y el dashboard solo necesita datos del propio microservicio. |
+
+Observabilidad del microservicio (se coordina con D-RA2-02 y D-RA4-01):
+
+- **Comprobación de estado:** `GET /actuator/health` con el estado de la BD y del broker.
+- **Métricas con Micrometer, Prometheus y Grafana:** eventos consumidos por tipo, duplicados descartados, mensajes pendientes en la cola, mensajes en la cola de cartas muertas y retardo entre `occurredAt` y el momento en que se guarda el evento.
+- **Logs estructurados en JSON** con `eventId`, `incidentId` y `correlationId`.
+- **Correlación (trazas distribuidas):** el monolito copia el `X-Request-ID` de la petición en el campo `correlationId` del evento y el consumidor lo pone en el MDC de sus logs. Así una petición se sigue desde la API hasta el registro de auditoría. Requiere que `X-Request-ID` exista en todas las peticiones y no solo en los errores (D-RA2-02).
 
 #### Decisiones
 
