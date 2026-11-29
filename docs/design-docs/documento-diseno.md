@@ -80,17 +80,17 @@ Los umbrales deben salir del enunciado, de una negociación o de una medición (
 
 | ADR | Título | Áreas que pueden afectarlo | Qué cambia | Propuesta |
 |---|---|---|---|---|
-| ADR-01 | React para el frontend | F1, F5 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-01 | React para el frontend | F1, F5 | F5: el dashboard de auditoría es una página más de la SPA. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-02 | Spring Boot, monolito modular | ARQ | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-03 | PostgreSQL en Docker con JPA | ARQ, F4, F5 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-03 | PostgreSQL en Docker con JPA | ARQ, F4, F5 | F5: la auditoría tiene su propia instancia de PostgreSQL. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-04 | Degradación controlada de fuentes externas | RA3, F2, F4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-05 | Máquina de estados y StatusChange | F3, F5 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-06 | Manejador global de excepciones y ApiError | RA2 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-07 | Almacenamiento de adjuntos en disco | F2 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-08 | Paginación y filtrado para mapas | RA1, F1 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-10 | Identificadores UUID contra IDOR | RA2, F5 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-10 | Identificadores UUID contra IDOR | RA2, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-11 | Detección preventiva de duplicados | F3, F4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-12 | Autenticación multirol y RBAC | ARQ, F5 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-12 | Autenticación multirol y RBAC | ARQ, F5 | F5: se añade el rol `AUDITOR` (seis roles) (D-F5-05). [...] | F5: Sustituida o complementada, según #83. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-13 | Observabilidad local con el perfil k6 | RA4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-14 | Aislamiento de la base de datos de tests | ARQ | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 
@@ -988,18 +988,30 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | Método y ruta o evento | Servicio | Cambio | DTOs | Permisos | ¿Compatible? |
 |---|---|---|---|---|---|
 | [...] | [...] | [Nuevo / Modificado / Eliminado] | [...] | [...] | [Sí / No] |
+| `GET /api/audit/incidents/{incidentId}/history` | Auditoría | Nuevo | `AuditEventResponse` en la página común de D-RA1-01 | `AUDITOR`, `ADMIN` | Sí |
+| `GET /api/audit/events` | Auditoría | Nuevo | `AuditEventResponse` en la página común de D-RA1-01 | `AUDITOR`, `ADMIN` | Sí |
+| `GET /api/audit/stats/summary` | Auditoría | Nuevo | `AuditSummaryResponse` | `AUDITOR`, `ADMIN` | Sí |
+| `GET /api/audit/stats/status-durations` | Auditoría | Nuevo | `StatusDurationResponse` | `AUDITOR`, `ADMIN` | Sí |
+| Tema `urbanpulse.incident-events`: `IncidentReported`, `IncidentStatusChanged`, `AssignmentCreated`, `AssignmentUpdated` y `AttachmentAdded` | Monolito (publica) y auditoría (consume) | Nuevo | Sobre de D-F5-01 | Interno, a través del broker | Sí |
+| Tema `urbanpulse.user-events`: `UserAccountCreated`, `UserRoleChanged` y `UserAccountDeactivated` | Monolito (publica) y auditoría (consume) | Nuevo | Sobre de D-F5-01 | Interno, a través del broker | Sí |
+| `POST /api/admin/users` | Monolito | Modificado: admite el rol `AUDITOR` | `CreateManagedUserRequest` | `ADMIN` | Sí |
 
 ### 7.3. Datos: titularidad por servicio
 
 | Servicio | Base de datos | Datos de los que es responsable |
 |---|---|---|
 | [...] | [...] | [...] |
+| Auditoría | PostgreSQL `urbanpulse_audit`, en su propio contenedor | Registro inmutable de eventos (`audit_events`) y proyecciones de consulta (`incident_status_history`) |
 
 ### 7.4. Matriz de fallos
 
 | Componente | Fallo | Comportamiento esperado | Cómo se prueba |
 |---|---|---|---|
 | [...] | [...] | [...] | [...] |
+| Microservicio de auditoría | Caído o reiniciándose | El monolito sigue funcionando; los eventos se acumulan en la cola durable y se consumen al volver; el dashboard de auditoría muestra un aviso | Parar el contenedor, cambiar estados de incidencias, arrancarlo y comprobar que aparecen todos los eventos |
+| Broker de mensajes | No disponible | Los eventos quedan en `outbox_events` y el publicador reintenta; el flujo de incidencias no se bloquea | Parar el broker, cambiar estados, arrancarlo y comprobar que la tabla de salida se vacía y la auditoría recibe todos los eventos |
+| BD de auditoría | No disponible | El consumidor no confirma los mensajes, que siguen en la cola; el health check de la auditoría pasa a `DOWN` | Parar la BD, cambiar estados, recuperarla y comprobar que no falta ningún evento |
+| Mensaje de auditoría | Duplicado o con versión de esquema desconocida | El duplicado se descarta por `eventId`; el desconocido pasa a la cola de cartas muertas tras varios reintentos, con alerta | Test de integración que publica un evento dos veces y otro con una versión no soportada |
 
 ### 7.5. Seguridad
 
@@ -1008,6 +1020,8 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 ### 7.6. Privacidad y aspectos legales
 
 [Datos personales, retención, licencias de datos y condiciones de uso de proveedores externos].
+
+**Auditoría (F5):** los eventos solo identifican al actor por su UUID y su rol; no llevan nombre, email, IP ni contraseñas. El registro de auditoría describe la actividad de personas identificables (personal municipal y ciudadanía), así que solo lo consultan `AUDITOR` y `ADMIN`, y `GET /api/incidents/{id}/status-changes` sigue sin mostrar el actor. El plazo de retención y una posible anonimización posterior están pendientes de decidir con el cliente (D-F5-03).
 
 ### 7.7. Operación, observabilidad y despliegue
 
@@ -1040,12 +1054,12 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | D-F4-05 | API que el microservicio expone al monolito | F4 | Propuesta | [Sí / No] |
 | D-F4-06 | Destino de UrbanContext, ExternalObservation, los adaptadores mock y GECOR | F4 | Propuesta | [Sí / No] |
 | D-F4-07 | Comportamiento ante fallos de las fuentes externas | F4 | Propuesta | [Sí / No] |
-| D-F5-01 | Catálogo y esquema de los eventos de auditoría | F5 | Propuesta | [Sí / No] |
-| D-F5-02 | Envío de eventos sin pérdidas | F5 | Propuesta | [Sí / No] |
-| D-F5-03 | Base de datos de solo inserción | F5 | Propuesta | [Sí / No] |
-| D-F5-04 | Relación con StatusChange | F5 | Propuesta | [Sí / No] |
-| D-F5-05 | Rol AUDITOR y autorización en el microservicio | F5 | Propuesta | [Sí / No] |
-| D-F5-06 | Dashboard de auditoría | F5 | Propuesta | [Sí / No] |
+| D-F5-01 | Catálogo y esquema de los eventos de auditoría | F5 | Propuesta | Sí |
+| D-F5-02 | Envío de eventos sin pérdidas | F5 | Propuesta | Sí |
+| D-F5-03 | Base de datos de solo inserción | F5 | Propuesta | Sí |
+| D-F5-04 | Relación con StatusChange | F5 | Propuesta | No |
+| D-F5-05 | Rol AUDITOR y autorización en el microservicio | F5 | Propuesta | Sí |
+| D-F5-06 | Dashboard de auditoría | F5 | Propuesta | No |
 | D-RA1-01 | Formato común de paginación y endpoints afectados | RA1 | Propuesta | [Sí / No] |
 | D-RA2-01 | UUID de la incidencia como clave entre servicios | RA2 | Propuesta | [Sí / No] |
 | D-RA2-02 | Identificador de correlación en respuestas y logs | RA2 | Propuesta | [Sí / No] |
@@ -1068,6 +1082,16 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 2. **Hito 2:** [...].
 
 **Dependencias entre áreas:** [...].
+
+**Auditoría (F5):**
+
+1. Rol `AUDITOR` y `actorId` relleno en `StatusChange` (monolito).
+2. Broker en el despliegue local, tabla `outbox_events` y publicador, con los eventos de cambio de estado.
+3. Microservicio de auditoría con su BD, consumo idempotente y `findIncidentHistory` paginado.
+4. Resto del catálogo de eventos: asignaciones, adjuntos, cuentas y los de F3.
+5. Dashboard de auditoría en el frontend y métricas del consumidor en Grafana.
+
+**Dependencias de F5:** D-ARQ-01 (broker), D-ARQ-02 (token de acceso), D-ARQ-03 (acceso del frontend), D-RA1-01 (paginación), D-RA2-02 (`X-Request-ID`) y D-F3-04 (eventos de fusión y separación).
 
 ## 10. Estrategia de verificación
 
