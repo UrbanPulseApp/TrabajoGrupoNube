@@ -22,7 +22,7 @@
 | 4, 6.10, 7.7 y 10 | Requisitos de calidad, observabilidad y verificación | @MarioMerZap | [#83](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/83) |
 | 6.2 y 6.4 | Dashboard y unificación de reportes | @NachoGarcia15 | [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86) |
 | 6.3 | Imágenes en un servicio externo | @MarioMerZap | [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86) |
-| 6.5 | Microservicio de contexto externo | @IvanPDcode, @GregorioMerchan | [#84](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/84) |
+| 6.5 | Microservicio de contexto externo | @GregorioMerchan | [#84](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/84) |
 | 6.6 | Microservicio de auditoría | @IvanPDcode | [#85](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/85) |
 | 7.6, 8 y 9 | Privacidad, registro de decisiones y plan | Cada responsable añade lo de su área | |
 
@@ -1245,7 +1245,7 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | Método y ruta o evento | Servicio | Cambio | DTOs | Permisos | ¿Compatible? |
 |---|---|---|---|---|---|
 | Todas las respuestas HTTP: `X-Request-ID` | Monolito, F4 y F5 | Modificado: incluir cabecera también en 2xx; en errores, conservar `ApiError.requestId` con el mismo valor | Header HTTP; `ApiError` sin cambio de forma | Sin cambio | Sí, cabecera aditiva |
-| API de contexto por incidencia (ruta pendiente de #84) | Microservicio de contexto (F4) | Nuevo; consulta acotada, cualquier colección masiva se pagina | DTO de contexto pendiente de F4 | Token/permiso según D-ARQ-02 y F4 | Sí, ruta nueva |
+| API de contexto por incidencia `GET /internal/context/incidents/{incidentId}` | Microservicio de contexto (F4) | Nuevo; consulta acotada, cualquier colección masiva se pagina | DTO de contexto pendiente de F4 | Token/permiso según D-ARQ-02 y F4 | Sí, ruta nueva |
 | `GET /api/opendata/incidents`, `GET /api/incidents/{id}/assignments`, `GET /api/incidents/{id}/attachments`, `GET /api/notifications/user/{userId}` | Monolito actual; propiedad final de GECOR por coordinar con F4 | Pendiente de confirmar volumen; si es lectura masiva, aceptar `page`, `size`, `sort` y devolver página Spring | DTO actual dentro de `Page<T>` | Vigentes | No si se cambia la colección completa por página |
 | Cabecera/campo de evento `X-Request-ID` / `correlationId` | Monolito (publica), F4/F5 (consumen) | Nuevo: propagar correlación; no cambia el UUID de incidencia ni `eventId` | Sobre de evento acordado con F5 | Interno, vía mecanismo de D-ARQ-01 | Sí para consumidores nuevos |
 | `GET /api/audit/incidents/{incidentId}/history` | Auditoría | Nuevo | `AuditEventResponse` en la página común de D-RA1-01 | `AUDITOR`, `ADMIN` | Sí |
