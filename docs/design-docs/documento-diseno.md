@@ -332,91 +332,183 @@ Enunciado: "Unificación en una única incidencia normalizada de los reportes de
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+- **`Incident` es una entidad plana** (`com.urbanpulse.entity`, tabla `incidents`): `id`, `title`, `description`, `category` (texto libre de hasta 80 caracteres), `latitude`, `longitude`, `status` y `createdAt`. No tiene reportes asociados, relación con otras incidencias, prioridad ni dirección.
+- **No se guarda quién reporta.** `IncidentService.create` no registra al usuario autenticado, aunque `POST /api/incidents` exige `CITIZEN`, `OPERATOR` o `ADMIN`. Por eso hoy no se puede ofrecer "mis reportes" ni avisar a quien reportó. Solo `Attachment` guarda su `uploader`.
+- **Cada envío crea una incidencia nueva.** Si dos vecinos avisan del mismo bache, hay dos incidencias, con dos historiales de `StatusChange`, dos posibles asignaciones y dos marcadores en el mapa, y los totales de `/api/analytics/summary` cuentan dos.
+- **Solo existe la detección preventiva de duplicados** (ADR-11): `GET /api/incidents/duplicates` prefiltra por *bounding box* y calcula la distancia con Haversine (radio por defecto de 50 m, categoría opcional). Busca solo en `REPORTED`, `VALIDATED`, `ASSIGNED` e `IN_PROGRESS` (`ACTIVE_STATUSES` en `IncidentService`), así que no tiene en cuenta `REOPENED`, que el frontend sí considera abierta (`OPEN_STATUSES` en `incidentMeta.js`). `ReportPage` consulta con 60 m y muestra "Ya hay un aviso a menos de 60 m", pero no vincula nada: si el ciudadano continúa, se crea otra incidencia; si desiste, su aviso no queda registrado en ningún sitio.
+- **No hay fusión ni separación** de incidencias, ni forma de deshacer un duplicado una vez creado.
+- **Notificaciones:** existe la entidad `Notification` (destinatario e incidencia), pero ningún cambio del ciclo de vida la genera; solo se crean con `POST /api/notifications`. Además, `GET /api/notifications/user/{userId}` recibe el usuario en la ruta en lugar de tomarlo de la sesión.
+- **Máquina de estados:** el código (`IncidentStatus.canTransitionTo`) y `acuerdo-api.md` coinciden e incluyen `ASSIGNED → VALIDATED` y `REOPENED → IN_PROGRESS`. `ia-contexto.md` describe otro conjunto de transiciones sin esas dos.
+- **Esquema:** se genera con `spring.jpa.hibernate.ddl-auto=update`, sin herramienta de migraciones (lo trata D-ARQ-04).
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Se separan dos conceptos que hoy son el mismo: el **reporte ciudadano** (`Report`, lo que envía cada persona, inmutable) y la **incidencia normalizada** (`Incident`, la unidad de trabajo que valida, asigna y cierra el personal municipal). Cada reporte pertenece a una sola incidencia y una incidencia agrupa uno o más reportes (N:1). El ciclo de vida, las asignaciones y el historial de estados siguen en la incidencia.
+
+Patrón principal: **Agregado** (*Aggregate*). `Incident` es la raíz del agregado y sus reportes forman parte de él: solo se añaden, se mueven o se cuentan a través de la incidencia, en una transacción local por agregado. Las referencias a otros agregados (el usuario que reporta, las asignaciones) son por UUID y no por relación de objetos, para que el modelo no dependa de dónde viva cada dato si más adelante se separa en servicios.
+
+Flujo propuesto:
+
+1. Al reportar, el ciudadano ve las incidencias cercanas de la misma categoría (la detección preventiva actual, ADR-11). Si elige una ("es la misma"), su reporte se añade a esa incidencia.
+2. Si no elige ninguna, el reporte crea una incidencia nueva en `REPORTED` y el sistema calcula **sugerencias de agrupación** con el mismo criterio.
+3. El operador revisa las incidencias en `REPORTED` con sus sugerencias y decide: fusionar, descartar la sugerencia o validar. Nada se fusiona sin una persona (*human-in-the-loop*).
+4. Cada reporte conserva el historial de las incidencias a las que ha pertenecido, cada ciudadano consulta sus reportes y todos los que reportaron reciben las notificaciones de la incidencia. Los cambios se publican como eventos de dominio hacia la auditoría (D-F5-01).
+
+Patrones evaluados:
+
+| Patrón | ¿Se usa? | Motivo |
+|---|---|---|
+| Agregado | Sí, patrón principal | La incidencia y sus reportes cambian juntos y deben ser coherentes (por ejemplo, el número de reportes). Una transacción por agregado. |
+| Referencia por identidad (UUID) | Sí | `Report.reporterId` y `Incident` se relacionan por UUID con `User`, igual que `Assignment.incidentId` hoy. Cumple RA2 y facilita separar servicios después. |
+| Eventos de dominio | Sí | Reportar, fusionar y separar se publican con el sobre y la tabla de salida de la auditoría (D-F5-01 y D-F5-02); F3 no añade infraestructura. |
+| Bloqueo optimista | Sí | Evita que una fusión y un reporte simultáneos sobre la misma incidencia se pisen (`@Version` en `Incident`). |
+| *Human-in-the-loop* | Sí | Principio del proyecto (ia-contexto, §1): el sistema sugiere y el operador decide. |
+| Saga | No | Todo ocurre en el monolito y en su base de datos; la fusión es una transacción local. |
+| CQRS para F3 | No | Las lecturas de reportes salen del mismo modelo; no hay un volumen que justifique otra base de datos. |
 
 #### Decisiones
 
 ##### D-F3-01: Modelo de reporte ciudadano frente a incidencia normalizada
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** El enunciado pide unificar los reportes de varios ciudadanos en una incidencia normalizada y poder seguir cada reporte hasta ella. Es un cambio del modelo de dominio: afecta a la creación de incidencias, al mapa, a los totales, a las notificaciones y a la auditoría, y equivocarse obliga a migrar datos otra vez.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Autorreferencia en `Incident`: los duplicados siguen siendo incidencias, con un campo `canonicalIncidentId` que apunta a la principal | Cambio mínimo; los endpoints actuales siguen igual. | Los duplicados conservan su propio ciclo de vida y aparecen en listados, mapa y totales salvo que se filtren en cada consulta; no distingue lo que dijo un ciudadano de la unidad de trabajo; permite cadenas de duplicados. |
+| B | Entidad nueva `Report` (reporte ciudadano) con relación N:1 con `Incident` (incidencia normalizada), dentro del agregado de la incidencia | Separa lo que se reporta de lo que se gestiona; el ciclo de vida solo existe en la incidencia; permite contar reportes, "mis reportes" y notificar a todos. | Hay que migrar las incidencias actuales (D-F3-05) y cambiar el alta, el contrato REST y el frontend. |
+| C | Tabla de agrupación muchos a muchos entre incidencias, o entre reportes e incidencias, con su historial | Muy flexible para reagrupar. | Un reporte podría estar en varias incidencias a la vez; complica las consultas y la propiedad de los datos sin que el enunciado lo pida. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B.
+  - **`Report`** (tabla `reports`): `id` (UUID), `incidentId` (UUID de la incidencia actual), `reporterId` (UUID del usuario), `description`, `category`, `latitude`, `longitude`, `createdAt` (UTC) y `linkType` (cómo se vinculó: `ORIGINAL`, `CITIZEN_CONFIRMED`, `MERGED` o `SPLIT`). El texto, la categoría y la ubicación del reporte no se modifican nunca: son lo que dijo el ciudadano.
+  - **`Incident`** pasa a ser la versión normalizada: `title`, `description`, `category` y la ubicación se copian del primer reporte y el operador puede corregirlas al validar. La ubicación no se recalcula como centroide de los reportes, para que el marcador no se desplace con cada reporte. Se añaden `reportCount` y `lastReportedAt` (se actualizan en la misma transacción que el reporte), `mergedIntoIncidentId` (D-F3-03) y `version` (bloqueo optimista).
+  - **`Attachment`** gana `reportId`: cada evidencia sigue colgando de la incidencia, pero recuerda de qué reporte viene, para moverla con él si se separa.
+- **Consecuencias:** El alta pasa a ser "crear un reporte"; la incidencia se crea como efecto de ese alta o ya existe. Las consultas de incidencias, el mapa y los totales dejan de contar duplicados sin filtros adicionales. Hay que migrar los datos (D-F3-05) y adaptar `ReportPage`, `IncidentDetailPage` y `acuerdo-api.md`.
 - **Estado:** Propuesta
 
 ##### D-F3-02: Criterio y modo de agrupación de reportes
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Hay que decidir cuándo dos reportes describen el mismo problema y quién lo decide. Un criterio demasiado amplio junta problemas distintos (dos farolas a 30 m) y uno demasiado estricto deja duplicados. La agrupación automática es irreversible para el ciudadano, que deja de ver "su" incidencia.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Agrupación automática: el backend vincula el reporte a la incidencia candidata más cercana si cumple el criterio | Sin trabajo para el operador; mapa limpio desde el primer momento. | Falsos positivos invisibles; contradice el principio *human-in-the-loop*; un error mezcla historiales y asignaciones. |
+| B | Solo manual: cada reporte crea una incidencia y el operador fusiona cuando detecta duplicados | Ningún error automático. | Es casi la situación actual: depende de que el operador encuentre los duplicados sin ayuda. |
+| C | Mixta: el ciudadano confirma al reportar y, si no, el sistema sugiere candidatas que el operador confirma o descarta | Aprovecha la detección preventiva que ya existe; nadie agrupa sin que una persona lo confirme; el operador decide en el momento de validar, que ya forma parte de su trabajo. | Hay que desarrollar las sugerencias y su revisión; los duplicados no confirmados siguen visibles hasta que el operador los revisa. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** C.
+  - **Criterio de candidata:** misma categoría, distancia menor o igual que el radio (prefiltro por *bounding box* y Haversine, como hoy) e incidencia en un estado activo: `REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` y, a diferencia de hoy, `REOPENED`. Mientras la incidencia está activa no hace falta ventana temporal; las incidencias resueltas o cerradas se tratan en D-F3-03.
+  - **Radio:** un único valor configurable (`REPORT_GROUPING_RADIUS_METERS`), con 50 m como valor inicial, que usan tanto el backend como `ReportPage` (hoy son 50 y 60 m). El valor es una hipótesis que se calibrará con los datos históricos de GECOR (H-F3-1) y se valida con el cliente; queda abierto un radio por categoría.
+  - **Confirmación del ciudadano:** si al reportar elige una candidata, el reporte se añade a ella (`CITIZEN_CONFIRMED`) y no se crea incidencia.
+  - **Sugerencias al operador:** si el reporte crea una incidencia nueva, el backend calcula sus candidatas al consultarlas (no se guardan) y el operador las ve en la incidencia en `REPORTED`. Si descarta una, se guarda el descarte para no volver a sugerirla.
+  - **Mismo ciudadano, misma incidencia:** se admite el reporte (puede aportar una foto nueva), pero `reportCount` cuenta personas distintas.
+- **Consecuencias:** `GET /api/incidents/duplicates` (ADR-11) se mantiene como paso de la confirmación del ciudadano y amplía los estados activos. Nuevos endpoints de sugerencias y descartes. El operador tiene una tarea más al validar.
 - **Estado:** Propuesta
 
 ##### D-F3-03: Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
-- **Alternativas:**
+- **Contexto:** Un reporte puede llegar cuando la incidencia cercana ya está resuelta o cerrada: puede ser que no se arregló bien o que es un problema nuevo en el mismo sitio. Además, el operador necesita fusionar duplicados que no se agruparon al reportar y separar reportes agrupados por error. Estas operaciones mueven reportes, adjuntos e historial entre incidencias y no se pueden deshacer sin dejar rastro.
+- **Alternativas para los reportes sobre incidencias terminadas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Siempre se crea una incidencia nueva | Sencillo; no altera incidencias terminadas. | Se pierde la pista de que el problema puede ser el mismo y haberse resuelto mal. |
+| B | Se reabre automáticamente la incidencia (`RESOLVED → REOPENED`) | Refleja enseguida que el problema sigue. | Un ciudadano reabre trabajo municipal sin revisión; si era otro problema, se mezclan historiales. |
+| C | Según el estado: si está `RESOLVED`, se sugiere al operador, que decide reabrir o crear una incidencia nueva; si está `CLOSED` o `REJECTED`, se crea una incidencia nueva que referencia a la anterior | Respeta la máquina de estados (`CLOSED` y `REJECTED` son finales) y el principio *human-in-the-loop*; conserva la relación entre ambas. | Un caso más en la revisión del operador. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Alternativas para fusionar:**
+
+| Alternativa | Descripción | Ventajas | Inconvenientes |
+|---|---|---|---|
+| A | La incidencia absorbida pasa a `REJECTED` con el motivo "duplicada de X" | No añade estados. | Mezcla rechazos reales con duplicados en los totales y en la auditoría; no hay enlace navegable a la incidencia principal. |
+| B | Estado terminal nuevo `MERGED`, con `mergedIntoIncidentId` apuntando a la incidencia principal | Semántica clara; los enlaces antiguos siguen funcionando y llevan a la principal; los totales excluyen las fusionadas. | Cambia la máquina de estados (ADR-05) y los filtros por estado. |
+
+- **Propuesta:** C para incidencias terminadas y B para fusionar.
+  - **Fusionar** (`POST /api/incidents/{targetId}/merge`, `OPERATOR` o `ADMIN`): los reportes y adjuntos de las incidencias absorbidas pasan a la principal (`linkType = MERGED`) y las absorbidas pasan a `MERGED`, con su historial de `StatusChange` intacto. Solo se pueden absorber incidencias en `REPORTED` o `VALIDATED`, para no cancelar trabajo en curso: si tiene una asignación activa, el operador la devuelve antes a `VALIDATED` (la transición `ASSIGNED → VALIDATED` ya existe). La principal debe estar en un estado activo. El motivo es obligatorio.
+  - **Separar** (`POST /api/incidents/{id}/split`, `OPERATOR` o `ADMIN`): el operador elige reportes de una incidencia y los mueve a una incidencia nueva (en `REPORTED`, con los datos del primero de ellos) o a otra existente activa (`linkType = SPLIT`). Sus adjuntos se mueven con ellos. La incidencia de origen conserva al menos un reporte. Deshacer una fusión es separar los reportes que llegaron con ella.
+  - **Concurrencia:** las dos operaciones modifican varias incidencias en una sola transacción local; es la excepción a "una transacción por agregado", aceptable porque todo vive en la misma base de datos y es una acción poco frecuente de un operador. El bloqueo optimista (`version`) devuelve `409 Conflict` si otra operación cambió alguna de las incidencias, y el operador repite la acción. Si llega un reporte confirmado para una incidencia que acaba de pasar a `MERGED`, se añade a la indicada en `mergedIntoIncidentId`.
+- **Consecuencias:** ADR-05 se amplía con `MERGED` (desde `REPORTED` y `VALIDATED`). Los filtros de estado, el mapa y los totales excluyen `MERGED` por defecto. `GET /api/incidents/{id}` de una incidencia fusionada devuelve `mergedIntoIncidentId` y el frontend redirige a la principal.
 - **Estado:** Propuesta
 
 ##### D-F3-04: Trazabilidad, notificaciones y eventos de auditoría
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
-- **Alternativas:**
+- **Contexto:** El enunciado pide trazabilidad entre los reportes y la incidencia normalizada. El ciudadano quiere saber qué pasa con lo que reportó aunque se haya unificado con otros, el operador necesita ver de dónde sale cada incidencia y la auditoría debe registrar quién fusionó o separó qué (D-F5-01).
+- **Alternativas para guardar el historial de vínculos:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | El monolito solo guarda el vínculo actual (`Report.incidentId`) y el historial queda en el microservicio de auditoría | Una sola fuente del historial. | La ficha de la incidencia y "mis reportes" dependerían de un servicio restringido a `AUDITOR` y `ADMIN`, con consistencia eventual; si la auditoría cae, se pierde la trazabilidad operativa. |
+| B | El monolito guarda el vínculo actual y su propio historial (`report_incident_links`) y además publica los eventos a la auditoría | La trazabilidad operativa no depende de otro servicio; mismo criterio que `StatusChange` en D-F5-04. | El historial queda en dos sitios, con propósitos distintos. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B.
+  - **Historial de vínculos** (`report_incident_links`): `reportId`, `fromIncidentId` (nulo en el alta), `toIncidentId`, `linkType`, `actorId`, `reason` y `linkedAt`. Se escribe en la misma transacción que el cambio.
+  - **Consulta:** el personal municipal ve los reportes de una incidencia (paginados, D-RA1-01); cada ciudadano ve sus reportes con el estado actual de la incidencia a la que pertenecen, aunque haya cambiado por una fusión. El público solo ve `reportCount`, nunca quién reportó (7.6).
+  - **Notificaciones:** cada cambio de estado de la incidencia, y cada fusión o separación que mueva un reporte, genera una notificación para cada persona distinta que reportó. Se generan con un *listener* del propio monolito después del *commit*: si falla, se registra en el log y no se deshace el cambio de estado (degradación controlada). Las notificaciones del usuario se consultan con la sesión (`/api/users/me/notifications`) y no con el `userId` en la ruta.
+  - **Eventos para la auditoría** (catálogo de D-F5-01, tema `urbanpulse.incident-events`, mismo sobre y misma tabla de salida):
+
+| Evento | Cuándo se publica | `incidentId` | `payload` |
+|---|---|---|---|
+| `ReportSubmitted` | Alta de un reporte | Incidencia a la que queda vinculado | `reportId`, `linkType` (`ORIGINAL` o `CITIZEN_CONFIRMED`) y categoría |
+| `IncidentsMerged` | Fusión | Incidencia principal | `sourceIncidentIds`, `movedReportIds` y `reason` |
+| `IncidentSplit` | Separación | Incidencia de origen | `targetIncidentId`, si es nueva, `movedReportIds` y `reason` |
+| `GroupingSuggestionDismissed` | El operador descarta una sugerencia | Incidencia revisada | `candidateIncidentId` |
+| `IncidentStatusChanged` (ya definido) | Paso de cada incidencia absorbida a `MERGED` | Incidencia absorbida | `previousStatus`, `newStatus = MERGED` y `reason` |
+
+  El actor es el usuario autenticado (UUID y rol); en `ReportSubmitted` es quien reporta. No se envían el texto del reporte ni datos personales.
+- **Consecuencias:** Tabla nueva en el monolito, notificaciones automáticas que hoy no existen y cuatro eventos más en el catálogo de F5. La auditoría puede reconstruir el historial completo de cualquier reporte.
 - **Estado:** Propuesta
 
 ##### D-F3-05: Migración de las incidencias existentes
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Las incidencias actuales (semilla `initial-data.json` y las creadas en pruebas) no tienen reportes ni quién las reportó. Además, la documentación describe dos máquinas de estados distintas. Hay que pasar al modelo nuevo sin perder datos ni dejar incidencias sin reporte.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Crear un reporte por cada incidencia existente (1:1) con sus mismos datos, sin agrupar las existentes | Todas las incidencias cumplen el invariante "al menos un reporte"; migración simple e idempotente. | `reporterId` queda vacío en los reportes migrados, porque hoy no se guarda; los duplicados existentes siguen ahí hasta que se fusionen. |
+| B | Crear los reportes y además ejecutar la agrupación sobre las existentes y fusionar automáticamente | Limpia los duplicados de golpe. | Fusiones sin revisión humana, contrarias a D-F3-02. |
+| C | No migrar: las incidencias antiguas quedan sin reportes | Sin trabajo de migración. | El código tendría que tratar dos tipos de incidencia para siempre. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A.
+  - Un proceso único e idempotente crea un `Report` (`linkType = ORIGINAL`, `reporterId` nulo) y su primera fila de `report_incident_links` para cada incidencia que no tenga reportes, y fija `reportCount = 1`. Los duplicados existentes aparecen como sugerencias de agrupación para que el operador decida.
+  - Se actualizan la carga inicial (`DatabaseDataLoader` e `initial-data.json`) y los guiones de k6 que usan `POST /api/incidents`.
+  - **Conciliación de la máquina de estados:** la fuente de verdad es `IncidentStatus.canTransitionTo`, que coincide con `acuerdo-api.md`. Se corrige `ia-contexto.md` y se añade `MERGED` en los tres sitios.
+  - Los datos abiertos históricos de GECOR no se tocan: no son reportes de usuarios de UrbanPulse.
+  - Cómo se aplican los cambios de esquema (hoy `ddl-auto=update`) lo decide D-ARQ-04.
+- **Consecuencias:** Los reportes migrados no tienen autor y no generan notificaciones. La migración se puede ejecutar varias veces sin duplicar reportes.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+**Monolito, endpoints:**
+
+| Método y ruta | Descripción | Permisos | Paginado |
+|---|---|---|---|
+| `POST /api/reports` | Nuevo. Crea un reporte; con `targetIncidentId` se añade a esa incidencia (confirmación del ciudadano) y sin él crea una incidencia nueva. Devuelve `reportId` e `incidentId` | `CITIZEN`, `OPERATOR`, `ADMIN` | No |
+| `POST /api/incidents` | Se mantiene durante la transición (frontend y k6) y crea internamente un reporte con su incidencia; se marca como obsoleto | `CITIZEN`, `OPERATOR`, `ADMIN` | No |
+| `GET /api/incidents/{id}/reports` | Reportes de una incidencia | `OPERATOR`, `TECHNICIAN`, `ADMIN` | Sí |
+| `GET /api/users/me/reports` | Reportes del usuario autenticado con el estado de su incidencia | Autenticado | Sí |
+| `GET /api/reports/{id}` | Detalle de un reporte con su historial de vínculos. Comprueba que sea del usuario o que quien consulta sea personal municipal (IDOR) | Autor, `OPERATOR`, `TECHNICIAN`, `ADMIN` | No |
+| `GET /api/incidents/{id}/grouping-suggestions` | Incidencias candidatas con su distancia, como máximo 10 | `OPERATOR`, `ADMIN` | No (acotado) |
+| `POST /api/incidents/{id}/grouping-suggestions/{candidateId}/dismiss` | Descarta una sugerencia | `OPERATOR`, `ADMIN` | No |
+| `POST /api/incidents/{targetId}/merge` | Fusiona `sourceIncidentIds` en la incidencia principal, con `reason` | `OPERATOR`, `ADMIN` | No |
+| `POST /api/incidents/{id}/split` | Mueve `reportIds` a una incidencia nueva o a `targetIncidentId`, con `reason` | `OPERATOR`, `ADMIN` | No |
+| `GET /api/users/me/notifications` | Notificaciones del usuario autenticado; sustituye a `GET /api/notifications/user/{userId}` | Autenticado | Sí |
+
+- **Modificados:** `IncidentResponse` y `MapIncidentResponse` añaden `reportCount`; `IncidentResponse` añade `mergedIntoIncidentId`. `IncidentStatus` añade `MERGED`. `GET /api/incidents/duplicates` incluye `REOPENED` y usa el radio configurable. En `SecurityConfiguration`, la regla pública `/api/users/**` (hoy solo cubre el registro, `POST /api/users`) se limita a ese `POST`, para que `/api/users/me/**` exija sesión.
+- **Errores:** `409 Conflict` por versión desactualizada o por estado no permitido en una fusión o separación; `ApiError` con `X-Request-ID`, como el resto.
+- **DTOs nuevos:** `CreateReportRequest`, `ReportResponse`, `ReportLinkResponse`, `GroupingSuggestionResponse`, `MergeIncidentsRequest` y `SplitIncidentRequest`.
+- **Datos:** tablas `reports`, `report_incident_links` y `grouping_dismissals`; `incidents` añade `report_count`, `last_reported_at`, `merged_into_incident_id` y `version`; `attachments` añade `report_id`.
+
+**Frontend:** `ReportPage` envía el reporte con la incidencia elegida; `IncidentDetailPage` muestra el número de reportes, las sugerencias y las acciones de fusionar y separar (operador) y redirige si la incidencia está fusionada; página "Mis reportes"; servicios en `frontend/src/services/`.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- Radio de agrupación: ¿50 m para todas las categorías o uno por categoría (por ejemplo, mayor para árboles caídos que para farolas)? Se calibrará con GECOR y se valida con el cliente.
+- ¿Se permite fusionar una incidencia ya asignada o en curso, o se mantiene la restricción a `REPORTED` y `VALIDATED`?
+- ¿Debe el número de reportes influir en la prioridad de la incidencia? Depende de si se añade el campo de prioridad (D-F1-02).
+- ¿Debe el ciudadano ver cuántas personas más han reportado su misma incidencia? La propuesta muestra solo el número.
 
 ### 6.5. Microservicio de contexto externo: Open Data y AEMET (F4)
 
