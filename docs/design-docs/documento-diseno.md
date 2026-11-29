@@ -7,9 +7,9 @@
 | Estado | Borrador |
 | Versión | 0.1 |
 | Autoría | Equipo UrbanPulse (ver responsables por sección) |
-| Fecha de creación / última revisión | 2026-11-26 / 2026-11-26 |
+| Fecha de creación / última revisión | 2026-11-26 / 2026-11-29 |
 | Iteración | 2: evolución a monolito más microservicios |
-| Revisores | [Personas o roles] |
+| Revisores | @GregorioMerchan y @JavierSantiburcio (Reviewers del repositorio); cliente: profesor de la asignatura |
 | Aprobación del cliente | Pendiente (ver [acta](validacion-cliente.md)) |
 | Enlaces | Épica [#80](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/80), [C4](../diagrama-C4/), [acuerdo-api](../api/acuerdo-api.md), [ADRs](../adr/) |
 
@@ -28,31 +28,65 @@
 
 ## 1. Resumen ejecutivo
 
-**Objetivo (una frase):** [Qué se consigue y para quién].
+**Objetivo (una frase):** Que el personal municipal trabaje sobre incidencias sin duplicados, con contexto real de la ciudad y un registro completo de quién hizo cada cambio, sin que la caída de un componente detenga la gestión de incidencias.
 
-[En 4 a 6 líneas: problema, solución propuesta, razón principal y principal riesgo].
+UrbanPulse es hoy un monolito modular (Spring Boot, PostgreSQL y React) en el que cada aviso crea una incidencia, el contexto urbano sale de adaptadores simulados, las imágenes se guardan en el disco del servidor y el historial de estados no registra quién hizo cada cambio. Para la iteración 2 se propone pasar a **un monolito más dos microservicios con base de datos propia**: uno de contexto externo (Open Data Málaga y AEMET, actualizado periódicamente) y otro de auditoría (eventos de dominio, rol `AUDITOR` y dashboard). El monolito incorpora la unificación de reportes en incidencias normalizadas, un panel para operadores y técnicos y el almacenamiento de imágenes en un servicio externo. La razón principal de esta división es que el enunciado exige bases de datos independientes para el contexto y la auditoría, mientras que el resto del dominio sigue siendo cohesionado y no se beneficia de separarse. El principal riesgo es la complejidad que añade la comunicación entre servicios (broker, entrega sin pérdidas, autenticación entre servicios y consistencia eventual) para un equipo de cinco personas y una iteración corta; se mitiga con entregas incrementales y con la degradación controlada que el proyecto ya aplica (ADR-04).
 
 ## 2. Contexto y problema
 
-- **Situación actual:** [Arquitectura y comportamiento actuales, con sus fuentes].
-- **Problema:** [Consecuencia observable para los usuarios, la operación o el equipo].
-- **Motivación:** [Por qué ahora; enunciado de la iteración 2].
-- **Documentos relacionados:** [ADRs, informe de k6, issues].
+- **Situación actual:**
+  - Monolito modular con Java 11, Spring Boot 2.6, Spring Data JPA y Spring Security, una sola base de datos PostgreSQL 16 en Docker y una SPA con React, Vite y React Leaflet (ADR-01 a ADR-03). Detalle en [architecture.md](../architecture.md) y en los [diagramas C4](../diagrama-C4/).
+  - Cada envío de un ciudadano crea una incidencia; solo hay detección preventiva de duplicados en el formulario (ADR-11) y no se guarda quién reporta (6.4).
+  - El contexto urbano (barrio, tráfico y meteorología) sale de adaptadores simulados (`MockGeoLocationAdapter`, `MockTrafficAdapter` y `MockWeatherAdapter`) con valores de reserva si fallan (ADR-04). Los datos históricos de GECOR se cargan desde un CSV local.
+  - Las evidencias se guardan en el disco del servidor (ADR-07).
+  - `StatusChange` guarda cada transición, pero no el usuario que la hizo; hay cinco roles y ninguno de auditoría (ADR-05 y ADR-12, 6.6).
+  - El mapa descarga hasta 5000 incidencias de una vez y no hay una vista de trabajo para operadores y técnicos (6.2).
+  - Actuator, Prometheus y Grafana existen solo con el perfil `k6` (ADR-13). La línea base medida sostiene 500 peticiones por segundo y se degrada a partir de 600, cuando se agota el pool de conexiones a la base de datos ([resultados-k6.md](../resultados-k6.md)).
+- **Problema:**
+  - Los duplicados multiplican el trabajo del operador, llenan el mapa e inflan los totales.
+  - Sin el usuario de cada cambio no se puede auditar quién validó, asignó o cerró una incidencia.
+  - El contexto simulado no aporta información real ni se actualiza.
+  - Guardar ficheros en el disco del servidor impide tener varias instancias del backend y complica el despliegue en la nube.
+  - Operadores y técnicos no tienen indicadores ni filtros de trabajo, y algunas lecturas masivas no están paginadas.
+  - Solo hay identificador de petición (`X-Request-ID`) en las respuestas de error, así que no se puede seguir una petición entre componentes.
+- **Motivación:** El enunciado de la iteración 2 pide cinco funcionalidades (F1 a F5) y cuatro requisitos adicionales (RA1 a RA4), y exige que las propuestas se recojan en un documento de diseño validado por el cliente antes de refactorizar. Esta versión 0.1 se entrega como versión preliminar para revisarla en la sesión de laboratorio.
+- **Documentos relacionados:** [ADR-01 a ADR-14](../adr/), [acuerdo-api.md](../api/acuerdo-api.md), [resultados-k6.md](../resultados-k6.md), épica [#80](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/80) e issues de área [#83](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/83) a [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86).
 
 ## 3. Objetivos, no objetivos y alcance
 
 **Objetivos**
-- O1. [Resultado verificable].
+- O1. **Panel (F1):** operadores y técnicos tienen una página con mapa de incidencias, indicadores y filtros, y los indicadores coinciden con los filtros aplicados (6.2).
+- O2. **Imágenes (F2):** las imágenes de las incidencias se suben a un servicio externo y el alta de la incidencia no depende de que ese servicio responda (6.3).
+- O3. **Unificación (F3):** los reportes de varios ciudadanos sobre el mismo problema quedan en una sola incidencia normalizada, y cada reporte se puede seguir hasta ella aunque se fusione o se separe (6.4).
+- O4. **Contexto externo (F4):** un microservicio con base de datos propia extrae, normaliza y actualiza periódicamente datos de Open Data Málaga y de la AEMET, y el monolito los usa para dar contexto a las incidencias (6.5).
+- O5. **Auditoría (F5):** un microservicio con base de datos propia registra cada estado y cambio de una incidencia con el usuario que lo hizo, con un dashboard al que solo acceden `AUDITOR` y `ADMIN` (6.6).
+- O6. **Paginación (RA1):** todas las lecturas masivas de la API están paginadas con un formato común (6.7).
+- O7. **Trazabilidad (RA2):** el UUID de la incidencia identifica la misma incidencia en todos los servicios y una petición se puede seguir de un servicio a otro (6.8).
+- O8. **Resiliencia (RA3):** para cada componente está definido qué ocurre si no está disponible, y se comprueba parándolo (6.9 y 7.4).
+- O9. **Observabilidad (RA4):** k6, Micrometer, logs estructurados, Prometheus y Grafana permiten medir los atributos de calidad de todos los servicios (6.10).
 
 **No objetivos**
-- N1. [Lo que no se aborda en esta iteración].
+- N1. Separar en microservicios el resto del dominio (incidencias, usuarios, asignaciones y notificaciones): sigue en el monolito.
+- N2. Agrupar reportes automáticamente sin confirmación humana (D-F3-02).
+- N3. Notificaciones en tiempo real (WebSocket o *push*) y aplicación móvil.
+- N4. Asistencia con IA o RAG, documentos normativos y modelos predictivos, previstos para fases posteriores (ia-contexto, §7).
+- N5. Orquestación con Kubernetes o malla de servicios: el entorno de esta iteración es Docker Compose.
+- N6. Rediseño visual de las páginas existentes.
 
-**Dentro del alcance:** [Servicios, contratos y datos afectados].
-**Fuera del alcance:** [Lo que queda excluido].
+**Dentro del alcance:** el monolito (incidencias, reportes, usuarios, asignaciones, notificaciones y metadatos de adjuntos); los microservicios nuevos de contexto externo y de auditoría con sus bases de datos; la comunicación entre servicios (D-ARQ-01); el proveedor externo de imágenes; las páginas nuevas del frontend (panel y auditoría); `acuerdo-api.md`, los diagramas C4, los ADR, `docker-compose.yml` y la pila de observabilidad.
+
+**Fuera del alcance:** el despliegue en un proveedor cloud real, que esta fase del enunciado no pide (se mantiene la configuración externa para no impedirlo); la migración de los datos históricos de GECOR más allá de lo que decida D-F4-06; la gestión de identidades externa (proveedor OAuth o SSO).
 
 ### 3.1. Escenarios de uso
 
-1. [Actor, pasos y resultado observable].
+1. **Un vecino se suma a un aviso (F3).** Un ciudadano reporta un bache; el formulario le muestra que ya hay uno a pocos metros y elige "es el mismo". Su reporte se añade a esa incidencia, que pasa a tener dos reportes, y recibe las notificaciones de sus cambios de estado.
+2. **El operador unifica duplicados (F3 y F5).** Al validar una incidencia, el operador ve una sugerencia de agrupación con otra cercana, las fusiona indicando el motivo y quienes reportaron reciben un aviso. La auditoría registra la fusión con el operador que la hizo.
+3. **Un técnico organiza su jornada (F1).** El técnico abre el panel, que muestra por defecto sus incidencias asignadas en el mapa con sus indicadores, y actualiza el progreso de una de ellas.
+4. **El operador analiza una zona (F1).** El operador filtra el panel por distrito y categoría; el mapa, la lista y los indicadores muestran los mismos datos.
+5. **Una foto con el proveedor caído (F2 y RA3).** Un ciudadano adjunta una foto mientras el servicio de imágenes no responde; la incidencia se registra igualmente y el comportamiento con la foto es el que fija D-F2-03.
+6. **Contexto de una incidencia (F4 y RA3).** Al registrar una incidencia, el monolito obtiene del microservicio de contexto el barrio, los activos cercanos y la meteorología de la AEMET. Si el microservicio no responde, la incidencia se registra sin contexto (D-F4-07).
+7. **Revisión de auditoría de una incidencia (F5).** Una persona con rol `AUDITOR` consulta el historial completo de una incidencia: cada estado, quién lo cambió, con qué rol y cuándo, de forma paginada.
+8. **El equipo mide la calidad (RA4).** El equipo lanza un escenario de k6 y sigue en Grafana la latencia, los errores y los mensajes pendientes de cada servicio, y localiza una petición concreta en los logs por su identificador.
 
 ## 4. Requisitos y drivers arquitectónicos
 
@@ -1101,28 +1135,67 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 
 ## 11. Riesgos y problemas abiertos
 
+Recoge los riesgos y preguntas de todas las áreas. Cada área mantiene el detalle en sus "Cuestiones abiertas"; aquí solo se incluyen las que afectan a varias áreas o necesitan al cliente.
+
 | ID | Tipo | Descripción | Impacto | Acción y responsable |
 |---|---|---|---|---|
-| R-1 | Riesgo | [...] | [...] | [...] |
-| Q-1 | Pregunta | [...] | [...] | [...] |
+| R-1 | Riesgo | La iteración añade a la vez dos microservicios, dos bases de datos, un broker y un proveedor de imágenes, con un equipo de cinco personas y poco tiempo. | Alto: entregas incompletas o sin probar. | Plan por hitos con una primera entrega mínima de cada servicio (sección 9) y prioridad a lo que exige el enunciado. Todo el equipo; coordina @NachoGarcia15. |
+| R-2 | Riesgo | Las decisiones transversales (broker D-ARQ-01, autenticación entre servicios D-ARQ-02, acceso del frontend D-ARQ-03 y paginación D-RA1-01) bloquean a F1, F3, F4 y F5. | Alto: retrasos en cadena. | Cerrar esas decisiones primero en la validación con el cliente. @JavierSantiburcio. |
+| R-3 | Riesgo | Consistencia eventual: la auditoría y el contexto externo pueden ir por detrás del monolito. | Medio: datos desfasados unos segundos en los dashboards. | Se acepta y se mide el retraso con métricas (D-F5-02 y D-RA4-01). @IvanPDcode y @MarioMerZap. |
+| R-4 | Riesgo | La agrupación de reportes une problemas distintos que están cerca. | Medio: historiales mezclados y ciudadanos mal informados. | Nada se agrupa sin confirmación humana y se puede separar (D-F3-02 y D-F3-03). @NachoGarcia15. |
+| R-5 | Riesgo | Dependencia de proveedores externos (AEMET, Open Data Málaga y el servicio de imágenes): claves de API, cuotas de los planes gratuitos, cambios de formato o caídas. | Medio: contexto o imágenes no disponibles. | Degradación controlada, claves en variables de entorno y datos de reserva (D-F2-03, D-F4-07 y D-RA3-01). @MarioMerZap, @IvanPDcode y @GregorioMerchan. |
+| R-6 | Riesgo | El entorno local (monolito, dos microservicios, tres PostgreSQL, broker, Prometheus y Grafana) puede no caber en los portátiles del equipo. | Medio: no se puede probar el sistema completo. | Perfiles de Docker Compose para levantar solo lo necesario (D-ARQ-05). @JavierSantiburcio. |
+| R-7 | Riesgo | La documentación se desalinea del código (ya pasa con las transiciones de estado entre `ia-contexto.md` y el código). | Medio: decisiones sobre información falsa. | Actualizar `acuerdo-api.md`, C4, ADR e `ia-contexto.md` en la misma PR que el cambio (ia-contexto, §1 y §8). Cada responsable. |
+| H-1 | Hipótesis | PostgreSQL basta para el volumen previsto en cada servicio, sin bases de datos especializadas. | Si es falsa, habría que cambiar el almacenamiento. | Medir con k6 tras cada hito (D-RA4-02). @MarioMerZap. |
+| H-F3-1 | Hipótesis | Un radio de 50 m con la misma categoría identifica bien los duplicados. | Si es falsa, demasiadas o muy pocas sugerencias. | Calibrar con los datos históricos de GECOR antes de fijar el valor (D-F3-02). @NachoGarcia15. |
+| Q-1 | Pregunta | ¿Cuánto tiempo se conservan los eventos de auditoría y se anonimizan después? | Diseño de la base de datos de auditoría y privacidad. | Validar con el cliente (D-F5-03). @IvanPDcode. |
+| Q-2 | Pregunta | ¿Debe la auditoría mostrar el nombre y el email de quien hizo cada cambio, o basta con su UUID y su rol? | Datos personales en los eventos (7.6). | Validar con el cliente (D-F5-01). @IvanPDcode. |
+| Q-3 | Pregunta | ¿Se añade un campo de prioridad a la incidencia? | Modelo de datos y filtros del panel. | Validar con el cliente (D-F1-02). @NachoGarcia15. |
+| Q-4 | Pregunta | ¿Se puede fusionar una incidencia ya asignada o en curso? | Reglas de la máquina de estados. | Validar con el cliente (D-F3-03). @NachoGarcia15. |
+| Q-5 | Pregunta | ¿Se importa a la auditoría el historial de `StatusChange` existente, que no tiene usuario? | Completitud del historial de auditoría. | Validar con el cliente (D-F5-04). @IvanPDcode. |
 
 ### 11.1. Problemas resueltos
 
 | ID | Decisión final | Fecha | Dónde se discutió |
 |---|---|---|---|
-| [...] | [...] | [...] | [...] |
+| — | Ninguno todavía; se completa durante la revisión y la validación. | — | — |
 
 ## 12. Revisión y resultado
 
-- **Comentarios de revisión:** [Resumen de las objeciones relevantes].
-- **Resolución:** [Aceptado / pendiente / descartado].
-- **Decisiones registradas:** [Ver 8.1].
+- **Comentarios de revisión:** revisión interna por áreas en las PR del documento (por ejemplo, F5 en la PR [#92](https://github.com/UrbanPulseApp/TrabajoGrupoNube/pull/92), aprobada por @GregorioMerchan). La revisión del cliente se recoge en el [acta](validacion-cliente.md).
+- **Resolución:** pendiente. La versión 0.1 se entrega al cliente como versión preliminar antes de la sesión de laboratorio ([#81](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/81)).
+- **Decisiones registradas:** ninguna todavía; tras la validación se enlazan en 8.1.
 
 ## 13. Glosario
 
 | Término | Definición |
 |---|---|
-| [...] | [...] |
+| Reporte ciudadano | Lo que envía una persona sobre un problema: texto, categoría, ubicación y fotos. No se modifica (6.4). |
+| Incidencia normalizada | Unidad de trabajo que agrupa uno o más reportes del mismo problema; es la que se valida, asigna y cierra (6.4). |
+| Sugerencia de agrupación | Incidencia cercana de la misma categoría que el sistema propone al operador como posible duplicado. |
+| Fusionar / separar | Unir varias incidencias en una principal (las absorbidas pasan a `MERGED`) o mover reportes de una incidencia a otra. |
+| Agregado | Conjunto de objetos que cambian juntos y se guardan en una sola transacción, con una raíz por la que se accede (aquí, `Incident` con sus reportes). |
+| Base de datos por servicio | Cada microservicio tiene su propia base de datos y ningún otro servicio accede a ella directamente. |
+| CQRS | Separar el modelo con el que se escribe del modelo con el que se consulta; la auditoría es un modelo solo de consulta. |
+| Evento de dominio | Mensaje que describe algo que ha pasado en el negocio (por ejemplo, `IncidentStatusChanged`). |
+| Broker y pub/sub | Intermediario de mensajes en el que un servicio publica eventos en un tema y los interesados se suscriben, sin conocerse entre sí. |
+| Suscripción duradera | Suscripción que guarda los mensajes mientras el consumidor no está disponible y se los entrega al volver. |
+| Tabla de salida (*transactional outbox*) | Tabla donde se guarda el evento en la misma transacción que el cambio, para publicarlo después sin perderlo. |
+| Cola de cartas muertas | Cola donde acaban los mensajes que no se pueden procesar tras varios intentos, para revisarlos sin bloquear al resto. |
+| Consistencia eventual | Los datos de un servicio alcanzan a los de otro al cabo de un tiempo corto, no en el mismo instante. |
+| Idempotencia | Procesar dos veces el mismo mensaje o petición produce el mismo resultado que hacerlo una vez. |
+| Bloqueo optimista | Control de versión que rechaza un cambio si otro lo modificó antes, en lugar de bloquear el registro mientras se edita. |
+| Degradación controlada | Si un componente falla, el sistema sigue con la función principal y usa valores de reserva (ADR-04). |
+| *Human-in-the-loop* | El sistema propone y una persona decide en las acciones sensibles. |
+| *Bounding box* y Haversine | Rectángulo de coordenadas para prefiltrar rápido y fórmula que calcula la distancia real entre dos puntos de la Tierra. |
+| Agrupación de marcadores | Unir en el mapa los marcadores cercanos en un solo icono con su recuento según el zoom. |
+| KPI / indicador | Valor numérico que resume el estado del trabajo (por ejemplo, incidencias pendientes de validar). |
+| SLO y p95 | Objetivo de nivel de servicio; p95 es el valor por debajo del cual queda el 95 % de las mediciones (por ejemplo, de latencia). |
+| `X-Request-ID` / identificador de correlación | Identificador único de una petición que viaja entre servicios y aparece en logs y errores para seguirla. |
+| RBAC | Control de acceso basado en roles (`CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y el nuevo `AUDITOR`). |
+| IDOR | Acceso a datos ajenos cambiando un identificador en la petición; se evita con UUID y comprobando la propiedad (ADR-10). |
+| AEMET | Agencia Estatal de Meteorología; ofrece datos meteorológicos mediante su API abierta. |
+| Open Data Málaga / GECOR | Portal de datos abiertos del Ayuntamiento de Málaga; GECOR es su conjunto de datos histórico de incidencias. |
 
 ## Checklist de aprobación
 
