@@ -688,53 +688,96 @@ Reglas del sobre:
 
 ##### D-F5-04: Relación con StatusChange
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** `StatusChange` ya guarda el historial de estados en el monolito y alimenta la línea temporal pública de la ficha de incidencia. Hay que decidir si convive con la auditoría o la auditoría lo sustituye.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Mantener `StatusChange` en el monolito y publicar además el evento | La ficha de incidencia no depende de la auditoría; cambio mínimo en el monolito. | Los estados quedan en dos sitios, aunque con propósitos distintos. |
+| B | Eliminar `StatusChange` y que `Timeline.jsx` lea de la auditoría | Un único registro de estados. | La ficha pública pasa a depender de un servicio restringido a `AUDITOR` y `ADMIN`; si la auditoría cae, la ficha pierde su historial; mezcla datos públicos con datos de auditoría. |
+| C | Usar `status_changes` como tabla de salida de los eventos | No hay tabla nueva. | Solo cubre los cambios de estado, no asignaciones, adjuntos ni cuentas; mezcla el modelo de dominio con el transporte de eventos. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A. `StatusChange` sigue siendo el historial propio del agregado Incidencia, con la vista pública que ya existe, y la auditoría es una vista CQRS más completa y restringida, construida con eventos. Cambios en el monolito:
+  - Rellenar `actorId` con el usuario autenticado en `IncidentService.create`, `IncidentService.transition` y `AssignmentService.registerStatusChange`.
+  - Guardar el evento `IncidentStatusChanged` en `outbox_events` en la misma transacción que el `StatusChange`.
+  - `GET /api/incidents/{id}/status-changes` sigue siendo público y sin actor, para no exponer quién hizo cada cambio (7.6). No se pagina porque devuelve pocos registros de una sola incidencia; no es una lectura masiva.
+  - Historial previo: una tarea única del propio monolito vuelca los `StatusChange` existentes en `outbox_events` como eventos `IncidentStatusChanged` sin actor, para que la auditoría no tenga que leer la BD del monolito (cuestión abierta).
+- **Consecuencias:** ADR-05 sigue vigente y el ADR de auditoría lo cita. El estado de la incidencia queda en dos almacenes con propósitos distintos; la fuente de verdad del estado actual es el monolito.
 - **Estado:** Propuesta
 
 ##### D-F5-05: Rol AUDITOR y autorización en el microservicio
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** El enunciado pide un rol nuevo, el de auditor, que junto con el de administrador acceda a la información de auditoría. El microservicio no comparte la sesión HTTP del monolito (hoy la autenticación es por cookie de sesión de Spring Security), así que necesita otra forma de saber quién llama y con qué rol.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Rol `AUDITOR` nuevo; el microservicio valida un token de acceso emitido por el monolito que incluye el rol | Cumple el enunciado; el microservicio no depende del monolito en cada petición; el mismo mecanismo sirve para F4. | Hay que emitir y firmar tokens y distribuir la clave de verificación; depende de D-ARQ-02. |
+| B | Rol `AUDITOR` nuevo; el monolito hace de intermediario y reenvía las consultas a la auditoría | El microservicio no gestiona identidad. | El monolito vuelve a conocer a la auditoría y, si cae, no hay dashboard; convierte el monolito en una pasarela (D-ARQ-03). |
+| C | Reutilizar `ANALYST` o `ADMIN` con un permiso adicional | No añade un rol. | Incumple el enunciado; mezcla la analítica territorial con la auditoría y rompe la separación de funciones. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A, condicionada a D-ARQ-02.
+  - `Role.AUDITOR` en el monolito. Solo `ADMIN` crea cuentas `AUDITOR` con `POST /api/admin/users` (ADR-12); el registro público sigue creando solo `CITIZEN`.
+  - `AUDITOR` es un rol de solo lectura: no crea, valida, asigna ni cierra incidencias. En el monolito ve lo mismo que un usuario anónimo, más el acceso al dashboard de auditoría.
+  - En el microservicio, `/api/audit/**` exige `AUDITOR` o `ADMIN`; `/actuator/health` es público y el resto de Actuator queda para `ADMIN`, como en el monolito (ADR-13).
+  - Los cambios de rol generan un evento `UserRoleChanged`, así que también queda registrado quién concedió permisos de auditoría a quién.
+- **Consecuencias:** ADR-12 pasa de cinco a seis roles (se sustituye o se complementa, según se acuerde en #83). En la implementación hay que actualizar `Role`, `SecurityConfiguration`, `AuthContext.jsx` y la tabla de permisos de `acuerdo-api.md`.
 - **Estado:** Propuesta
 
 ##### D-F5-06: Dashboard de auditoría
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** El enunciado pide un dashboard que permita analizar la información de auditoría. RA1 exige paginación en las lecturas masivas, y el registro de auditoría crece sin límite.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Página nueva en la SPA React que consume la API paginada del microservicio | Misma interfaz, sesión y estilo que el resto; control por rol en `AuthContext`; filtros propios del negocio. | Hay que desarrollar las vistas y los gráficos. |
+| B | Dashboard de Grafana conectado directamente a la BD de auditoría | Gráficos sin programar. | Usuarios y roles aparte de la aplicación; acceso directo a la BD saltándose la API; Grafana queda para la observabilidad técnica (D-RA4-01). |
+| C | Frontend independiente para el microservicio | Despliegue separado. | Otra aplicación y otro inicio de sesión; duplica el sistema de diseño. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A.
+  - **Indicadores:** eventos por tipo y por día, actividad por usuario y por rol, tiempo medio y percentil 90 en cada estado (por ejemplo, de `REPORTED` a `VALIDATED`), incidencias reabiertas y rechazos con su motivo.
+  - **Vistas:** historial completo de una incidencia (`findIncidentHistory`) con actor, rol y valores antes y después de cada cambio; listado de eventos filtrable por tipo, actor, rol, incidencia y rango de fechas.
+  - **Paginación:** los listados usan el formato común de D-RA1-01, ordenados por `occurredAt` descendente. Los indicadores se calculan en el microservicio sobre las proyecciones y devuelven agregados, no listas.
+  - **Degradación:** si la auditoría no responde, la página muestra un aviso y el resto de la aplicación sigue funcionando (D-RA3-02).
+- **Consecuencias:** El frontend gana una página y un servicio (`AuditService.js`) que llama a la API de auditoría por la ruta que fije D-ARQ-03. La entrada del menú solo se muestra a `AUDITOR` y `ADMIN`.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+**Microservicio de auditoría (nuevo):**
+
+| Método y ruta | Descripción | Permisos | Paginado |
+|---|---|---|---|
+| `GET /api/audit/incidents/{incidentId}/history` | Historial completo de una incidencia (`findIncidentHistory`) | `AUDITOR`, `ADMIN` | Sí |
+| `GET /api/audit/events` | Eventos filtrados por `type`, `actorId`, `role`, `incidentId`, `from` y `to` | `AUDITOR`, `ADMIN` | Sí |
+| `GET /api/audit/stats/summary` | Indicadores del dashboard para un rango de fechas | `AUDITOR`, `ADMIN` | No (agregados) |
+| `GET /api/audit/stats/status-durations` | Tiempo medio y percentil 90 por estado y categoría | `AUDITOR`, `ADMIN` | No (agregados) |
+| `GET /actuator/health` | Estado del servicio, de su BD y del broker | Público | No |
+
+- **DTOs:** `AuditEventResponse`, `AuditSummaryResponse`, `StatusDurationResponse` y la página común de D-RA1-01. Errores con `ApiError` y `X-Request-ID`, como en el monolito.
+- **Datos:** BD `urbanpulse_audit` con `audit_events` e `incident_status_history` (D-F5-03).
+
+**Eventos (contrato entre servicios):** temas `urbanpulse.incident-events` y `urbanpulse.user-events` con el sobre de D-F5-01; colas durables de la auditoría para cada tema, cada una con su cola de cartas muertas.
+
+**Monolito:**
+
+- `Role.AUDITOR`, reglas en `SecurityConfiguration`, visibilidad en `AuthContext.jsx` y tabla de permisos de `acuerdo-api.md`.
+- `StatusChange.actorId` relleno en los tres puntos donde se escribe.
+- Tabla `outbox_events` y publicador de eventos.
+- Filtro que genera o propaga `X-Request-ID` en todas las peticiones y lo copia en `correlationId` (D-RA2-02).
+- Sin cambios en `GET /api/incidents/{id}/status-changes`.
+
+**Frontend:** página de auditoría, `AuditService.js` y entrada de menú para `AUDITOR` y `ADMIN`.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- Plazo de retención de los eventos de auditoría y si deben anonimizarse pasado un tiempo (cliente).
+- ¿Debe el auditor ver el nombre y el email de quien hizo cada cambio, o basta con su UUID y su rol? Mostrarlos obliga a consultar al monolito o a incluirlos en el evento (7.6).
+- ¿Hay que auditar también las consultas de los auditores (quién consultó qué)?
+- ¿Se importa a la auditoría el historial de `StatusChange` existente, sabiendo que no tiene actor?
+- Tecnología del broker (D-ARQ-01) y mecanismo del token de acceso (D-ARQ-02).
+- Eventos de fusión y separación de incidencias, pendientes de D-F3-04.
 
 ### 6.7. Paginación de los servicios REST de lectura masiva (RA1)
 
