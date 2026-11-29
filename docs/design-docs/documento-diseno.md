@@ -112,27 +112,27 @@ Estos SLOs se aplican a pruebas reproducibles de la iteración. No se fija dispo
 
 ## 5. Arquitectura actual y dependencias
 
-- **C4 vigente:** [diagramas C4](../diagrama-C4/) (niveles 1 a 3, monolito).
-- **Flujo actual:** [Resumen].
-- **Dependencias y restricciones:** [Servicios internos y externos, librerías, persistencia].
+- **C4 vigente:** [diagramas C4](../diagrama-C4/) (niveles 1 a 3): navegador, SPA React, API Spring Boot y PostgreSQL. El nivel 2 todavía describe la arquitectura implementada, no los microservicios propuestos.
+- **Flujo actual:** el frontend usa la API REST del monolito y una sesión HTTP. El monolito contiene el dominio de incidencias, usuarios, asignaciones, adjuntos, notificaciones, cambios de estado y contexto urbano, persistidos en PostgreSQL. El contexto se obtiene de adaptadores mock; el histórico GECOR se lee de un CSV local. No existen llamadas entre microservicios ni broker.
+- **Dependencias y restricciones:** Java 11, Spring Boot 2.6, Spring Security, Spring Data JPA/Hibernate, PostgreSQL 16, React + Vite y Docker Compose. La autenticación actual es por sesión con cookie `HttpOnly`, CSRF y RBAC (ADR-12); la API usa DTOs y UUID (ADR-10). El contrato vigente es [acuerdo-api.md](../api/acuerdo-api.md). Las propuestas de F4/F5 añaden servicios con bases propias, sin cambiar la propiedad del dominio de incidencias en el monolito.
 
 ### 5.1. ADRs existentes afectados
 
 | ADR | Título | Áreas que pueden afectarlo | Qué cambia | Propuesta |
 |---|---|---|---|---|
 | ADR-01 | React para el frontend | F1, F5 | F5: el dashboard de auditoría es una página más de la SPA. F1: el panel (`/panel`) es otra página de la SPA y añade una librería de agrupación de marcadores para Leaflet. [...] | F5: Sigue vigente. F1: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-02 | Spring Boot, monolito modular | ARQ | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-03 | PostgreSQL en Docker con JPA | ARQ, F4, F5 | F5: la auditoría tiene su propia instancia de PostgreSQL. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-04 | Degradación controlada de fuentes externas | RA3, F2, F4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-02 | Spring Boot, monolito modular | ARQ | El monolito sigue siendo el núcleo de incidencias; F4 y F5 se proponen como servicios independientes, no como sustitución completa del monolito. | Tras validar, conservar ADR-02 para el núcleo y complementarlo si se aprueban los servicios. |
+| ADR-03 | PostgreSQL en Docker con JPA | ARQ, F4, F5 | F4 y F5 proponen bases propias; F5 propone PostgreSQL en un contenedor separado. La gestión del esquema de cada servicio se decide en D-ARQ-04. | Tras validar, conservar para el monolito y crear decisiones complementarias para motores/esquemas independientes. |
+| ADR-04 | Degradación controlada de fuentes externas | RA3, F2, F4 | Mantener el principio de no bloquear el registro de incidencias por fallos de enriquecimiento; precisar el comportamiento por dependencia en RA3 y F4. | Propuesta: complementar tras validar la estrategia por dependencia; no marcar obsoleto ahora. |
 | ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). F3: nuevo estado terminal `MERGED` desde `REPORTED` y `VALIDATED` (D-F3-03), y `ia-contexto.md` se alinea con el código y `acuerdo-api.md` (D-F3-05). [...] | F5: Sigue vigente. F3: Sigue vigente, ampliada por el ADR de F3. [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-06 | Manejador global de excepciones y ApiError | RA2 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-06 | Manejador global de excepciones y ApiError | RA2 | Conservar el formato de errores; añadir correlación uniforme entre respuestas, llamadas internas y logs sin sustituir el DTO de error. | Propuesta: conservar y complementar tras validar RA2. |
 | ADR-07 | Almacenamiento de adjuntos en disco | F2 | F2 propone conservar el acceso a adjuntos antiguos y PDF, y almacenar nuevas imágenes en Cloudinary detrás de `ImageStorage` (D-F2-01/03). | F2: ampliada; ADR-07 sigue para legado/PDF y la parte de imágenes requerirá ADR propio si el cliente lo acepta. |
-| ADR-08 | Paginación y filtrado para mapas | RA1, F1 | F1: el mapa pide solo el área visible con los filtros comunes, avisa si se recorta y agrupa los marcadores, en lugar de pedir todo el mundo con `limit=5000` (D-F1-03). [...] | F1: Sigue vigente, ampliada (coordinar con D-RA1-01). [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-10 | Identificadores UUID contra IDOR | RA2, F3, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. F3: `Report` usa UUID y `GET /api/reports/{id}` comprueba que el reporte sea del usuario o que consulte personal municipal. [...] | F5: Sigue vigente. F3: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-08 | Paginación y filtrado para mapas | RA1, F1 | F1: el mapa pide solo el área visible con filtros, avisa si se recorta y agrupa marcadores (D-F1-03); queda fuera de la paginación común por ser una consulta espacial acotada. RA1: aplicar paginación a los listados masivos y a los nuevos listados de F3/F5. | Propuesta: conservar el tratamiento espacial de F1 y complementar con RA1 tras acordar excepciones y formato. |
+| ADR-10 | Identificadores UUID contra IDOR | RA2, F3, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. F3: `Report` usa UUID y `GET /api/reports/{id}` comprueba que el reporte sea del usuario o que consulte personal municipal. RA2: reutilizar el UUID de `Incident` entre servicios; no sustituye autorización. | Propuesta: ADR-10 sigue vigente; citarlo desde las decisiones nuevas, sin sustituirlo. |
 | ADR-11 | Detección preventiva de duplicados | F3, F4 | F3: la detección preventiva pasa a ser el momento en que el ciudadano se suma a una incidencia existente; incluye `REOPENED` y usa un radio configurable único (D-F3-02). [...] | F3: Sigue vigente; el ADR de F3 la amplía y la cita. [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-12 | Autenticación multirol y RBAC | ARQ, F1, F5 | F5: se añade el rol `AUDITOR` (seis roles) (D-F5-05). F1: sin roles nuevos; `TECHNICIAN` accede al panel y a sus indicadores (D-F1-01). [...] | F5: Sustituida o complementada, según #83. F1: no la cambia. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-12 | Autenticación multirol y RBAC | ARQ, F1, F5 | F5: se añade el rol `AUDITOR` (seis roles) (D-F5-05). F1: sin roles nuevos; `TECHNICIAN` accede al panel y a sus indicadores (D-F1-01). ARQ: la sesión del usuario permanece en el monolito; la autenticación de llamadas entre servicios se define en D-ARQ-02. | Propuesta: mantener la sesión/RBAC del monolito y, tras validar, añadir ADR complementario para servicios; coordinar `AUDITOR` con F5. |
 | ADR-13 | Observabilidad local con el perfil k6 | RA4 | RA4 propone añadir logs JSON correlacionados y métricas/paneles para los microservicios manteniendo la seguridad por perfil (D-RA4-01). | Sigue vigente y se amplía; solo se sustituye si la observabilidad de producción cambia el modelo. |
-| ADR-14 | Aislamiento de la base de datos de tests | ARQ | [...] | [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-14 | Aislamiento de la base de datos de tests | ARQ | Extender el principio de aislamiento a los tests de F4 y F5; cada servicio no debe escribir en los datos operativos de otro servicio. | Propuesta: mantener ADR-14 y replicar su aislamiento por servicio. |
 
 ## 6. Decisiones y diseño por área
 
@@ -146,91 +146,98 @@ Enunciado: "Paso de monolito a monolito más microservicios. Los microservicios 
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+La aplicación es un monolito modular Spring Boot con PostgreSQL y un frontend React. El monolito expone la API REST y conserva la propiedad de las incidencias. F4 propone extraer el enriquecimiento de contexto externo y F5 una proyección de auditoría con almacenamiento propio; todavía no hay comunicación entre servicios, autenticación interservicios ni un gateway. El C4 vigente describe únicamente lo implementado.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Mantener el monolito como núcleo del dominio y añadir F4/F5 como servicios con persistencia independiente. Usar REST para consultas que necesitan respuesta inmediata y eventos durables para propagar cambios de dominio a auditoría. La topología, credenciales, rutas y tecnologías quedan sujetas a validación; estas propuestas no describen componentes ya desplegados.
 
 #### Decisiones
 
 ##### D-ARQ-01: Estilo de comunicación entre servicios
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** el enriquecimiento de F4 se consulta dentro del flujo de la incidencia, mientras F5 necesita recibir cambios sin que una caída del auditor impida guardar la incidencia. Un único patrón no cubre ambos casos.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | REST síncrono para todas las llamadas, incluidas las notificaciones de auditoría. | Sencillo de observar y depurar; respuesta inmediata. | Acopla disponibilidad y latencia del monolito a F5; puede perder la notificación si el destino no está disponible. |
+| B | Comunicación asíncrona por eventos para todas las interacciones. | Desacopla disponibilidad y permite absorber picos. | No sirve por sí sola para consultas de contexto que necesitan respuesta; añade consistencia eventual. |
+| C | Mixto: REST síncrono para la consulta de contexto F4 y eventos durables para F5. | Ajusta el patrón al flujo y desacopla la auditoría. | Requiere contratos REST y de eventos, y operar un broker. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** C. El monolito consulta el contexto de F4 por REST síncrona; para auditoría, publica cambios mediante outbox transaccional y pub/sub durable, con entrega al menos una vez y deduplicación por `eventId`, como propone F5. RabbitMQ es una candidata de F5, no una selección cerrada; confirmar broker, topología y contrato de F4 con los responsables antes de implementar.
+- **Consecuencias:** los eventos pueden llegar con retraso o repetidos y los consumidores deben ser idempotentes. Si el broker no está disponible, el outbox debe conservar los eventos sin bloquear la transacción de negocio. El contrato de eventos y su versionado se acuerdan con F5; no se garantiza consistencia inmediata en la vista de auditoría.
 - **Estado:** Propuesta
 
 ##### D-ARQ-02: Autenticación entre servicios y de los usuarios en los microservicios
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** hoy hay una sesión de usuario en el monolito y cinco roles (ADR-12); F5 propone el rol `AUDITOR`. Los microservicios deben autorizar al usuario y autenticar llamadas de servicio sin compartir sesiones ni confundir una identidad de usuario con una identidad técnica.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Compartir la sesión y la cookie del monolito con todos los servicios. | Reutiliza el inicio de sesión existente. | Acopla servicios a la sesión y a la configuración del monolito; amplía la frontera de confianza y la complejidad CSRF/CORS. |
+| B | JWT firmados de vida limitada emitidos por el monolito para usuarios y tokens con identidad técnica para llamadas entre servicios. Cada servicio valida firma, emisor, audiencia y permisos. | Aísla sesiones, limita privilegios por servicio y permite validar usuarios sin consultar la sesión en cada petición. | Requiere emisión, rotación y validación seguras de claves y definir expiración, audiencias y revocación. |
+| C | Claves compartidas estáticas para usuarios y servicios. | Implementación inicial sencilla. | Sin identidad de usuario verificable, rotación difícil y alto impacto si una clave se filtra. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B, usando JWT como formato candidato coherente con la propuesta de F5 de emitir desde el monolito un token de acceso para los servicios. Mantener la sesión/cookie actual para el frontend del monolito; no compartir sesiones. El token de usuario debe transportar solo identidad y roles necesarios (`AUDITOR`/`ADMIN` en F5), y el de servicio una identidad técnica y permisos mínimos. Algoritmo, expiración y mecanismo de rotación quedan pendientes de validación.
+- **Consecuencias:** F4/F5 necesitan validación local de tokens y autorización explícita en cada endpoint. La emisión y custodia de claves, TLS, expiración y tratamiento de revocación deben acordarse antes de exponer APIs; UUID no equivale a autorización. Evitar almacenar tokens de usuario persistentes en el navegador.
 - **Estado:** Propuesta
 
 ##### D-ARQ-03: Acceso del frontend a los servicios (API Gateway)
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** la SPA debe acceder a las funciones de F5 sin acoplarse a direcciones internas de contenedores. El camino de acceso afecta autenticación, CORS, exposición de servicios y la integración del panel F5.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | El navegador llama directamente a cada API usando una URL configurable. | Menos infraestructura y ruta explícita a cada servicio. | Expone cada servicio al navegador; requiere coordinar CORS, TLS y credenciales en cada uno. |
+| B | Un punto de entrada/reverse proxy enruta por prefijo hacia monolito y microservicios, sin agregar lógica de negocio. | Origen único, rutas estables y menor acoplamiento del frontend al despliegue. | Añade un componente que configurar y mantener; debe evitar convertirse en un segundo backend de negocio. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B, con proxy de entrada mínimo y sin lógica de negocio. La SPA usa rutas del mismo origen para monolito y F5; el servicio sigue validando token y permisos. La tecnología, rutas concretas y si el proxy se despliega localmente o en infraestructura quedan pendientes de validar; no se presupone que hoy exista un API Gateway.
+- **Consecuencias:** habrá que configurar en despliegue el enrutamiento y TLS, y acordar las rutas públicas con F5. El proxy no reemplaza autenticación ni autorización de cada servicio. Evitar dependencias del frontend en nombres DNS internos de Docker.
 - **Estado:** Propuesta
 
 ##### D-ARQ-04: Base de datos por servicio y gestión del esquema
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** F4 y F5 requieren bases independientes. Separar también su propiedad lógica evita consultas cruzadas y claves foráneas que acoplen los ciclos de despliegue; el esquema debe evolucionar de forma reproducible.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Una instancia PostgreSQL compartida en desarrollo, con una base lógica independiente por servicio y migraciones versionadas propiedad de cada servicio. | Menor consumo local; conserva separación de datos y cambios repetibles. | La instancia sigue siendo un punto común de fallo y ofrece menos aislamiento operativo que instancias separadas. |
+| B | Un contenedor PostgreSQL independiente para cada servicio con persistencia propia y migraciones versionadas propiedad de cada servicio. | Mayor aislamiento operativo y ciclos de despliegue independientes; coincide con la propuesta de contenedor propio de F5. | Más recursos y configuración, especialmente en desarrollo local y pruebas. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B para el entorno local: mantener el PostgreSQL actual del monolito y añadir contenedores PostgreSQL independientes para F4 y F5, con persistencia y credenciales propias. Cada servicio gestiona sus migraciones versionadas y solo accede a su base; el monolito conserva la autoridad sobre incidencias y F4/F5 guardan sus datos y referencias `incidentId`, sin FK entre bases. La topología de producción queda por validar con el equipo.
+- **Consecuencias:** cada servicio obtiene aislamiento operativo y control sobre su esquema, a cambio de más recursos y configuración local. Replicar el aislamiento de tests de ADR-14 por servicio. No implica replicar tablas de negocio ni migrar globalmente el esquema actual.
 - **Estado:** Propuesta
 
 ##### D-ARQ-05: Despliegue local, configuración externa y descubrimiento de servicios
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** el Compose actual levanta PostgreSQL y servicios del perfil de observabilidad, pero no los microservicios. La topología de desarrollo debe ser reproducible sin incrustar credenciales o direcciones de entorno en el código.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Configurar direcciones IP/hosts fijos y valores por entorno en archivos versionados. | Fácil de entender en una instalación pequeña. | Frágil ante cambios de red y puede filtrar secretos o causar diferencias entre entornos. |
+| B | Compose para servicios/dependencias locales, variables de entorno para configuración y DNS interno de Compose para llamadas entre contenedores. | Reproducible, sin registro de servicios adicional y compatible con despliegue independiente. | Requiere documentar variables, dependencias y perfiles de arranque; las variables sensibles deben inyectarse localmente. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B. Extender Compose solo con los servicios y bases aprobados; usar nombres DNS de servicio para tráfico interno y variables externas para URLs, configuración y credenciales. Incluir health checks según RA3. No incluir secretos reales en el repositorio ni seleccionar aquí un mecanismo de secretos de producción.
+- **Consecuencias:** se actualizan instrucciones de arranque y configuración de cada servicio. Compose DNS resuelve nombres, no sustituye autenticación ni define el descubrimiento para producción; ese entorno permanece fuera de alcance de esta propuesta.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+- F4 expone una API de contexto para consumo autenticado del monolito; rutas y DTOs se coordinan en #84.
+- F5 añade las APIs de consulta y los eventos descritos en su sección; las rutas frontend quedan sujetas a D-ARQ-03.
+- El monolito mantiene la autoridad de `Incident`; F4/F5 guardan referencias UUID, sin claves foráneas entre bases. La paginación y `X-Request-ID` comunes se especifican en RA1/RA2.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- Validar con F4/F5 el patrón mixto, esquema de eventos, broker, token y contrato de errores antes de implementar sus interfaces.
+- Acordar emisión/renovación de JWT, audiencias, caducidad, rotación de claves y credenciales técnicas sin compartir sesión.
+- Acordar con el cliente proxy, rutas externas y límites de infraestructura local frente a producción.
+- Acordar con F4/F5 una herramienta de migraciones y confirmar si producción mantiene la instancia compartida o separa instancias; reservar ADRs solo tras la validación.
 
 ### 6.2. Dashboard para operadores municipales y técnicos (F1)
 
@@ -984,35 +991,39 @@ Enunciado: "Todos los servicios REST de lectura masiva deben tener paginación."
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+Solo `GET /api/incidents` está paginado (`page` base 0, `size` de 1 a 100 y `sort`), con formato de página Spring. Notificaciones, asignaciones, metadatos de adjuntos y GECOR devuelven colecciones sin página. F1 propone mapa por bbox con truncamiento; F3/F5 añaden listados que deben coordinarse con el contrato común.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Inventariar las lecturas potencialmente masivas del monolito y F3/F5; paginar listados con parámetros y límites comunes. Mantener como excepciones explícitas las consultas naturalmente acotadas (mapa por bbox), agregados y el historial de cambios de estado que F5 considera pequeño. No cambiar endpoints de detalle ni acciones de escritura.
 
 #### Decisiones
 
 ##### D-RA1-01: Formato común de paginación y endpoints afectados
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** distintos formatos y listados sin límite fragmentan clientes y pueden devolver respuestas grandes. `GET /api/incidents` ya utiliza el formato de página Spring; F1 define explícitamente que el mapa es una consulta por bbox con truncamiento, no un listado paginado.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Conservar el formato Spring actual y extender `page`, `size` y ordenación a los listados grandes. | Compatible con el endpoint existente y con Spring Data. | Su serialización puede acoplar consumidores a Spring; hay que fijar topes y orden estable. |
+| B | Introducir un sobre de página propio o paginación por cursor para todos los listados. | Contrato independiente del framework y cursor eficiente en conjuntos cambiantes. | Cambio incompatible en el endpoint existente y más complejidad; no se justifica sin medir. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A, con `page` (base 0, por defecto 0), `size` (por defecto 20, máximo 100) y orden estable, manteniendo el formato de página vigente. Paginan listados masivos de reportes F3 y eventos/historial de auditoría F5; confirmar los DTOs con sus responsables.
+- **Consecuencias:** se acotan respuestas y se preserva el contrato de `GET /api/incidents`. Clientes de colecciones completas deberán iterar páginas. El mapa de F1 sigue usando bbox y `truncated`; no se pagina `GET /api/incidents/{id}/status-changes` mientras el volumen permanezca pequeño según F5, ni los agregados/contadores.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+- Ya paginado: `GET /api/incidents`.
+- Listados del monolito sin página en el contrato actual: `GET /api/opendata/incidents`, `GET /api/incidents/{id}/assignments`, `GET /api/incidents/{id}/attachments` y `GET /api/notifications/user/{userId}`. Confirmar volumen y si cada recurso por incidencia tiene un límite natural; paginar si puede crecer sin cota. El contador de notificaciones no se pagina.
+- F3: `GET /api/incidents/{id}/reports` y `GET /api/users/me/reports`; F5: `GET /api/audit/events` y `GET /api/audit/incidents/{incidentId}/history`. Usar los mismos parámetros/límites que el contrato acordado.
+- F4: consultas de contexto asociadas a una incidencia son de respuesta acotada; cualquier endpoint nuevo que devuelva colecciones masivas debe paginarse.
+- No paginar `GET /api/incidents/map` (bbox y `truncated` de F1), endpoints de agregados/estadísticas ni el historial público de `StatusChange` mientras siga acotado según F5.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- Confirmar cardinalidad de asignaciones/adjuntos por incidencia y compatibilidad del formato de página con los consumidores de F3/F5.
 
 ### 6.8. UUID y trazabilidad entre servicios (RA2)
 
@@ -1022,49 +1033,51 @@ Enunciado: "La incidencia tendrá un UUID que permita su trazabilidad entre los 
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+Las entidades usan UUID (ADR-10), pero `X-Request-ID` solo se añade a respuestas de error y no existe correlación uniforme en respuestas correctas ni logs. F5 propone incluir `incidentId` y `correlationId` en sus eventos; todavía no hay propagación entre servicios.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Conservar el UUID de `Incident` como identificador opaco compartido y separarlo del UUID del evento y del identificador de petición. Añadir correlación de extremo a extremo en respuestas, llamadas internas, eventos y logs; la autorización se valida aparte en cada recurso.
 
 #### Decisiones
 
 ##### D-RA2-01: UUID de la incidencia como clave entre servicios
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** F4 y F5 deben referirse a la misma incidencia sin compartir una base ni crear claves foráneas entre servicios. El UUID existente ofrece identidad estable; cambiarlo o traducir IDs añade acoplamiento.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Propagar el UUID de `Incident` (`incidentId`) como referencia en todos los servicios. | Identidad estable sin acoplar bases de datos; compatible con ADR-10 y con eventos F5. | No puede usarse como permiso; cada API debe autorizar la acción. |
+| B | Asignar IDs locales distintos y mantener tablas de traducción. | Aísla identificadores locales. | Complica búsquedas, auditoría y conciliación; se pierde trazabilidad directa. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A. El monolito asigna el UUID de la incidencia y lo propaga como `incidentId` en APIs/eventos; `eventId` identifica cada evento y `X-Request-ID`/`correlationId` identifica una petición o flujo.
+- **Consecuencias:** no hay FK entre almacenes y se puede correlacionar una incidencia sin copiar su agregado. Conocer un UUID no concede acceso: conservar comprobaciones RBAC, propiedad y alcance en todos los servicios.
 - **Estado:** Propuesta
 
 ##### D-RA2-02: Identificador de correlación en respuestas y logs
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** el ID actual solo aparece en errores; no permite seguir una llamada distribuida exitosa. El contrato común debe cubrir 2xx, errores, llamadas internas, eventos y logs sin confundir identidad de petición con la de la incidencia.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Generar un identificador distinto en cada servicio y correlacionar por timestamps. | No requiere propagar cabeceras. | No reconstruye una petición distribuida de forma fiable. |
+| B | Propagar `X-Request-ID`/`correlationId` desde la entrada, devolverlo siempre y añadirlo a llamadas, eventos y MDC. | Una referencia de extremo a extremo para éxito, error y logs. | Requiere filtros/interceptores consistentes y límites para IDs aportados por clientes. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B. Aceptar un ID entrante solo si cumple el formato acordado; si falta o no es válido, generar un UUID nuevo. Devolverlo en `X-Request-ID` en todas las respuestas y propagar el mismo valor como `correlationId`; en errores, `ApiError.requestId` coincide con la cabecera.
+- **Consecuencias:** el ID ayuda a soporte sin incluir payloads sensibles en logs. Validar formato/longitud; no usarlo como identidad ni como etiqueta de métrica de alta cardinalidad. Coordinar con RA4 formato de logs y con F5 el campo de evento.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+- Añadir `X-Request-ID` a respuestas 2xx y conservarlo en errores; `ApiError.requestId` refleja el mismo valor.
+- Propagar correlación en HTTP interno, sobre de eventos y MDC; distinguir `incidentId`, `eventId` y `correlationId` en los DTOs.
+- No cambiar UUIDs existentes ni relajar RBAC/validación de propiedad.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- Acordar con F5 el nombre del campo del sobre y con RA4 el formato de logs. Confirmar si el contrato aceptará IDs aportados por clientes.
 
 ### 6.9. Fiabilidad y resiliencia (RA3)
 
@@ -1074,49 +1087,52 @@ Enunciado: "Deberán diseñarse estrategias de fiabilidad y resiliencia de la ap
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+Los adaptadores mock aíslan fallos de fuentes externas con `try-catch` y fallback (ADR-04). No hay estrategia común de timeout, reintento ni circuit breaker. F4 propone contexto externo y F5 auditoría asíncrona; Cloudinary, AEMET y Open Data también son dependencias externas. La UI aún no define un contrato transversal para mostrar degradación.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Definir fallos por dependencia para que enriquecimiento y auditoría no sean requisitos de disponibilidad del registro de incidencias. Usar límites temporales, reintentos acotados solo para operaciones seguras, aislamiento de llamadas y fallback/caché cuando el dominio permita datos obsoletos. No fijar SLOs ni umbrales sin medición y validación de RA4.
 
 #### Decisiones
 
 ##### D-RA3-01: Patrones de resiliencia por componente
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** un fallo remoto puede bloquear hilos, duplicar operaciones o impedir una escritura central. Las políticas deben ajustarse a idempotencia y criticidad; F5 propone outbox para persistir la publicación de eventos.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Capturar errores y aplicar un fallback genérico sin límites ni clasificación común. | Fácil de añadir a corto plazo. | Puede ocultar fallos, duplicar escrituras o mantener carga bloqueada indefinidamente. |
+| B | Timeout explícito; reintentos acotados con backoff solo para fallos transitorios e idempotentes; circuit breaker y bulkhead para aislar dependencias remotas, fallback específico y outbox para eventos. | Limita propagación de fallos y conserva las operaciones centrales. | Añade estado/configuración; exige clasificar errores e instrumentar recuperación. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B, coordinada por flujo: una caída de Cloudinary no debe afirmar que el adjunto se guardó; AEMET/Open Data/contexto pueden quedar no disponibles y usar último dato válido solo si F4 implementa caché y muestra su antigüedad; una caída de auditoría/broker no revierte la incidencia y el outbox conserva eventos; una caída de la base principal no debe producir escrituras confirmadas ficticias. Evaluar Resilience4j (timeouts, reintentos, circuit breaker y bulkhead), sin fijar librería ni valores hasta probar.
+- **Consecuencias:** los datos cacheados pueden quedar obsoletos; no reintentar operaciones no idempotentes sin protección contra duplicados. Definir límites y recuperación del outbox con F5. Coordinar métricas/alertas con RA4; no inventar timeouts ni SLOs.
 - **Estado:** Propuesta
 
 ##### D-RA3-02: Health checks, readiness y degradación visible en la interfaz
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** Compose/orquestación necesita distinguir proceso vivo de instancia capaz de servir. El usuario debe saber qué función está degradada sin interpretar una respuesta parcial como éxito completo.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Un health check agregado marca todo el sistema no disponible ante cualquier dependencia caída. | Fácil de interpretar. | Una dependencia opcional puede retirar el servicio principal y se oculta qué componente falló. |
+| B | Liveness local y readiness por servicio; dependencias críticas diferenciadas de opcionales, con degradación visible por función. | Reinicios/enrutamiento más precisos; conserva funciones independientes. | Hay que definir salud y estado de degradación para cada servicio. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B. Liveness comprueba el proceso, no servicios opcionales. Readiness comprueba dependencias necesarias de cada servicio; F4 no disponible no retira el monolito, y F5 no disponible debe mostrar demora de auditoría sin ocultar el resultado del negocio. La UI indica el fallo por función y distingue ausencia de contexto de respuesta completa.
+- **Consecuencias:** Compose/orquestación requiere probes coherentes y el frontend debe mostrar degradación sin inventar datos. Acordar criterios, estados HTTP y avisos con F4/F5 y RA4; no fijar umbrales aquí.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+- Definir contratos de degradación para consultas de contexto/auditoría; no devolver éxito falso si falla una escritura en PostgreSQL.
+- Añadir health/readiness por servicio. Las operaciones de outbox y reintentos deben ser idempotentes.
+- En frontend, indicar que contexto/auditoría está no disponible o desactualizado sin bloquear funciones independientes.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- F4 define caducidad/presentación de caché; F5, límites y recuperación del outbox; F2, tratamiento de subidas fallidas a Cloudinary.
+- Acordar política de timeouts, reintentos, bulkheads y circuit breaker mediante pruebas; coordinar señales y alertas con RA4.
 
 ### 6.10. Observabilidad (RA4)
 
@@ -1176,9 +1192,9 @@ No se añaden endpoints de negocio ni tablas. Cada servicio expone health/readin
 
 ### 7.1. Diagramas C4
 
-- **Contexto (nivel 1):** [Enlace o "sin cambios"].
-- **Contenedores (nivel 2):** [Enlace y diferencias con el actual].
-- **Componentes (nivel 3):** [Solo si ayuda].
+- **Contexto (nivel 1):** los actores y objetivo del sistema se mantienen; F4/F5 y el camino de acceso son contenedores/componentes propuestos para la iteración 2.
+- **Contenedores (nivel 2):** el nivel 1 no cambia; la propuesta de iteración 2 se recoge en [C4 nivel 2 — propuesta](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.drawio) y su [exportación PNG](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.png). Distingue el monolito actual de F4/F5 propuestos; no sustituye el C4 vigente ni da por cerrados el broker, proxy o motor de F4.
+- **Componentes (nivel 3):** no se añade un diagrama en esta propuesta; los contratos y decisiones por servicio se describen en 6.1 y 6.5–6.9.
 
 Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C4/`.
 
@@ -1186,7 +1202,10 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 
 | Método y ruta o evento | Servicio | Cambio | DTOs | Permisos | ¿Compatible? |
 |---|---|---|---|---|---|
-| [...] | [...] | [Nuevo / Modificado / Eliminado] | [...] | [...] | [Sí / No] |
+| Todas las respuestas HTTP: `X-Request-ID` | Monolito, F4 y F5 | Modificado: incluir cabecera también en 2xx; en errores, conservar `ApiError.requestId` con el mismo valor | Header HTTP; `ApiError` sin cambio de forma | Sin cambio | Sí, cabecera aditiva |
+| API de contexto por incidencia (ruta pendiente de #84) | Microservicio de contexto (F4) | Nuevo; consulta acotada, cualquier colección masiva se pagina | DTO de contexto pendiente de F4 | Token/permiso según D-ARQ-02 y F4 | Sí, ruta nueva |
+| `GET /api/opendata/incidents`, `GET /api/incidents/{id}/assignments`, `GET /api/incidents/{id}/attachments`, `GET /api/notifications/user/{userId}` | Monolito actual; propiedad final de GECOR por coordinar con F4 | Pendiente de confirmar volumen; si es lectura masiva, aceptar `page`, `size`, `sort` y devolver página Spring | DTO actual dentro de `Page<T>` | Vigentes | No si se cambia la colección completa por página |
+| Cabecera/campo de evento `X-Request-ID` / `correlationId` | Monolito (publica), F4/F5 (consumen) | Nuevo: propagar correlación; no cambia el UUID de incidencia ni `eventId` | Sobre de evento acordado con F5 | Interno, vía mecanismo de D-ARQ-01 | Sí para consumidores nuevos |
 | `GET /api/audit/incidents/{incidentId}/history` | Auditoría | Nuevo | `AuditEventResponse` en la página común de D-RA1-01 | `AUDITOR`, `ADMIN` | Sí |
 | `GET /api/audit/events` | Auditoría | Nuevo | `AuditEventResponse` en la página común de D-RA1-01 | `AUDITOR`, `ADMIN` | Sí |
 | `GET /api/audit/stats/summary` | Auditoría | Nuevo | `AuditSummaryResponse` | `AUDITOR`, `ADMIN` | Sí |
@@ -1212,15 +1231,22 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 
 | Servicio | Base de datos | Datos de los que es responsable |
 |---|---|---|
-| [...] | [...] | [...] |
-| Auditoría | PostgreSQL `urbanpulse_audit`, en su propio contenedor | Registro inmutable de eventos (`audit_events`) y proyecciones de consulta (`incident_status_history`) |
+| Monolito (núcleo) | Contenedor PostgreSQL actual del monolito | `Incident`, usuarios, asignaciones, adjuntos, notificaciones y cambios de estado; propietario del UUID de incidencia |
+| Contexto externo (F4) | Contenedor PostgreSQL independiente, con motor de producción por validar | Datos normalizados y caché/proyecciones de fuentes externas según D-F4; no es propietario de `Incident` |
+| Auditoría | PostgreSQL `urbanpulse_audit`, en su propio contenedor (propuesta F5) | Registro inmutable de eventos (`audit_events`) y proyecciones de consulta (`incident_status_history`) |
 | Monolito (F3) | PostgreSQL actual del monolito | Incidencias normalizadas, reportes ciudadanos (`reports`), historial de vínculos (`report_incident_links`) y descartes de sugerencias (`grouping_dismissals`) |
+
+**Propuesta local de arquitectura (D-ARQ-04):** mantener un contenedor PostgreSQL por servicio: el existente del monolito y contenedores independientes para F4 y F5. Así se alinea la topología local con la propuesta de contenedor propio de F5. La topología de producción sigue pendiente de validación.
 
 ### 7.4. Matriz de fallos
 
 | Componente | Fallo | Comportamiento esperado | Cómo se prueba |
 |---|---|---|---|
-| [...] | [...] | [...] | [...] |
+| Cloudinary (F2) | Proveedor no disponible o carga rechazada | No afirmar que el adjunto se guardó ni crear metadatos con URL inválida; informar al usuario y permitir reintento explícito. El registro de la incidencia sigue su flujo según F2. | Simular error/timeout en subida y comprobar mensaje, ausencia de referencia inválida y recuperación al volver el proveedor |
+| AEMET / Open Data | Fuente externa no disponible o respuesta inválida | El contexto se marca como no disponible; usar dato cacheado solo si F4 define su vigencia y exponer su antigüedad. No bloquear la gestión de incidencias. | Stub que devuelve timeout/error y dato obsoleto; verificar respuesta degradada y que el flujo principal continúa |
+| Microservicio de contexto (F4) | Caído o lento | La petición de contexto falla dentro de límites acordados; las operaciones principales de incidencia continúan y la UI indica que el contexto no está disponible. | Detener F4 e invocar contexto y operación de incidencia; comprobar fallo acotado y continuidad |
+| Base de datos del monolito | No disponible durante lectura/escritura | No confirmar escrituras sin persistencia; devolver error explícito y comunicarlo en frontend. | Detener PostgreSQL y comprobar que la escritura no devuelve éxito ni queda como dato guardado |
+| Frontend / API | API no responde o falla una función | Mostrar error por función sin presentar una respuesta parcial como completa; mantener las acciones independientes disponibles. | Simular 5xx/timeout en cada endpoint y verificar estados de carga, error y recuperación |
 | Microservicio de auditoría | Caído o reiniciándose | El monolito sigue funcionando; los eventos se acumulan en la cola durable y se consumen al volver; el dashboard de auditoría muestra un aviso | Parar el contenedor, cambiar estados de incidencias, arrancarlo y comprobar que aparecen todos los eventos |
 | Broker de mensajes | No disponible | Los eventos quedan en `outbox_events` y el publicador reintenta; el flujo de incidencias no se bloquea | Parar el broker, cambiar estados, arrancarlo y comprobar que la tabla de salida se vacía y la auditoría recibe todos los eventos |
 | BD de auditoría | No disponible | El consumidor no confirma los mensajes, que siguen en la cola; el health check de la auditoría pasa a `DOWN` | Parar la BD, cambiar estados, recuperarla y comprobar que no falta ningún evento |
@@ -1232,11 +1258,17 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 
 ### 7.5. Seguridad
 
-[Identidad, autorización, secretos, fronteras de confianza y datos sensibles].
+- La sesión HTTP actual del monolito sigue siendo la autenticación del frontend para sus endpoints; mantener cookies `HttpOnly`, CSRF y RBAC conforme a ADR-12. `AUDITOR` es una propuesta de F5, no un permiso ya desplegado.
+- Según D-ARQ-02, las APIs de F4/F5 validan tokens firmados de vida limitada y aplican autorización en cada recurso. El token de usuario solo concede los roles necesarios; las llamadas técnicas usan identidad/privilegios de servicio separados. No compartir sesión ni confiar en `incidentId`, `eventId` o `X-Request-ID` como credenciales.
+- Todas las rutas expuestas usan TLS en el entorno de despliegue. El proxy de D-ARQ-03 enruta, pero no sustituye autorización en microservicios. Restringir CORS al origen aprobado si corresponde; CORS no se considera control de acceso.
+- Mantener bases aisladas por servicio, sin consultas ni claves foráneas cruzadas. Guardar credenciales y claves fuera del repositorio, limitar acceso de servicio y documentar su rotación antes del despliegue.
+- Los logs pueden incluir IDs técnicos para correlación, pero no tokens, credenciales, payloads de reportes, emails ni datos personales innecesarios. Aplicar mínimos privilegios y revisar autorización/propiedad para cada endpoint F3/F5.
 
 ### 7.6. Privacidad y aspectos legales
 
 [Datos personales, retención, licencias de datos y condiciones de uso de proveedores externos].
+
+**Arquitectura y RA2/RA3:** `incidentId`, `eventId` y `correlationId` son identificadores técnicos, no datos de autenticación. Evitar registrar payloads sensibles junto a los IDs; acordar retención y acceso a logs con RA4. La caché de fuentes externas debe respetar licencia, atribución y vigencia definidas por F4.
 
 **Unificación de reportes (F3):** quién reporta es un dato personal. El público solo ve `reportCount`; los reportes de una incidencia solo los ve el personal municipal; cada ciudadano solo ve los suyos (`GET /api/reports/{id}` comprueba la propiedad); los eventos solo llevan el UUID de quien reporta, nunca el texto del reporte ni su email. Los reportes migrados no tienen autor (D-F3-05).
 
@@ -1254,11 +1286,11 @@ La configuración de Cloudinary se inyecta como secreto del backend por entorno 
 
 | ID | Decisión | Área | Estado | ¿Requiere ADR? |
 |---|---|---|---|---|
-| D-ARQ-01 | Estilo de comunicación entre servicios | ARQ | Propuesta | [Sí / No] |
-| D-ARQ-02 | Autenticación entre servicios y de los usuarios en los microservicios | ARQ | Propuesta | [Sí / No] |
-| D-ARQ-03 | Acceso del frontend a los servicios (API Gateway) | ARQ | Propuesta | [Sí / No] |
-| D-ARQ-04 | Base de datos por servicio y gestión del esquema | ARQ | Propuesta | [Sí / No] |
-| D-ARQ-05 | Despliegue local, configuración externa y descubrimiento de servicios | ARQ | Propuesta | [Sí / No] |
+| D-ARQ-01 | Estilo de comunicación entre servicios | ARQ | Propuesta | Sí |
+| D-ARQ-02 | Autenticación entre servicios y de los usuarios en los microservicios | ARQ | Propuesta | Sí |
+| D-ARQ-03 | Acceso del frontend a los servicios (API Gateway) | ARQ | Propuesta | Sí |
+| D-ARQ-04 | Base de datos por servicio y gestión del esquema | ARQ | Propuesta | Sí |
+| D-ARQ-05 | Despliegue local, configuración externa y descubrimiento de servicios | ARQ | Propuesta | No |
 | D-F1-01 | Alcance del dashboard frente a Explorar y Analítica, y vista por rol | F1 | Propuesta | Sí |
 | D-F1-02 | Indicadores y endpoint de agregados | F1 | Propuesta | No |
 | D-F1-03 | Carga de muchas incidencias en el mapa | F1 | Propuesta | Sí |
@@ -1283,11 +1315,11 @@ La configuración de Cloudinary se inyecta como secreto del backend por entorno 
 | D-F5-04 | Relación con StatusChange | F5 | Propuesta | No |
 | D-F5-05 | Rol AUDITOR y autorización en el microservicio | F5 | Propuesta | Sí |
 | D-F5-06 | Dashboard de auditoría | F5 | Propuesta | No |
-| D-RA1-01 | Formato común de paginación y endpoints afectados | RA1 | Propuesta | [Sí / No] |
-| D-RA2-01 | UUID de la incidencia como clave entre servicios | RA2 | Propuesta | [Sí / No] |
-| D-RA2-02 | Identificador de correlación en respuestas y logs | RA2 | Propuesta | [Sí / No] |
-| D-RA3-01 | Patrones de resiliencia por componente | RA3 | Propuesta | [Sí / No] |
-| D-RA3-02 | Health checks, readiness y degradación visible en la interfaz | RA3 | Propuesta | [Sí / No] |
+| D-RA1-01 | Formato común de paginación y endpoints afectados | RA1 | Propuesta | Sí |
+| D-RA2-01 | UUID de la incidencia como clave entre servicios | RA2 | Propuesta | No (ADR-10 vigente) |
+| D-RA2-02 | Identificador de correlación en respuestas y logs | RA2 | Propuesta | Sí |
+| D-RA3-01 | Patrones de resiliencia por componente | RA3 | Propuesta | Sí |
+| D-RA3-02 | Health checks, readiness y degradación visible en la interfaz | RA3 | Propuesta | No |
 | D-RA4-01 | Pila de observabilidad: métricas, logs estructurados y dashboards | RA4 | Propuesta | No (amplía ADR-13 sin sustituirlo) |
 | D-RA4-02 | Atributos de calidad, SLOs y escenarios k6 | RA4 | Propuesta | No (umbrales derivados de `resultados-k6.md`) |
 
@@ -1314,7 +1346,14 @@ D-RA4-01/02 amplían ADR-13 y no requieren número nuevo mientras no cambie su d
 1. **Hito 1:** [Entrega demostrable].
 2. **Hito 2:** [...].
 
-**Dependencias entre áreas:** [...].
+**Dependencias entre áreas:** F4/F5 requieren primero validar D-ARQ-01 a D-ARQ-03; F3/F5 dependen de D-RA1-01 y D-RA2-02. RA3 se concreta con F2 (Cloudinary), F4 (fuentes/caché), F5 (outbox/broker) y RA4 (métricas/alertas y medición).
+
+**Arquitectura y calidad transversal (ARQ, RA1–RA3):**
+
+1. Validar estilo de comunicación, autenticación, acceso frontend, titularidad de datos y paginación con F1/F3/F4/F5 y el cliente; reservar números de ADR solo para decisiones aceptadas o modificadas.
+2. Preparar fundamentos por servicio: bases y migraciones aisladas, configuración de Compose/DNS, emisión y validación de tokens, rutas de entrada y propagación de `X-Request-ID`.
+3. Integrar APIs/eventos con el contrato acordado; paginar lecturas masivas y aplicar políticas de degradación/outbox sin convertir dependencias opcionales en requisito del registro de incidencias.
+4. Verificar límites de página, propagación de UUID/correlación y recuperación ante fallos inyectados de DB, F4, broker, F5 y proveedores; acordar métricas y alertas con RA4 sin inventar SLOs.
 
 **Auditoría (F5):**
 
