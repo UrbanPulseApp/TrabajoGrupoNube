@@ -80,17 +80,17 @@ Los umbrales deben salir del enunciado, de una negociación o de una medición (
 
 | ADR | Título | Áreas que pueden afectarlo | Qué cambia | Propuesta |
 |---|---|---|---|---|
-| ADR-01 | React para el frontend | F1, F5 | F5: el dashboard de auditoría es una página más de la SPA. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-01 | React para el frontend | F1, F5 | F5: el dashboard de auditoría es una página más de la SPA. F1: el panel (`/panel`) es otra página de la SPA y añade una librería de agrupación de marcadores para Leaflet. [...] | F5: Sigue vigente. F1: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-02 | Spring Boot, monolito modular | ARQ | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-03 | PostgreSQL en Docker con JPA | ARQ, F4, F5 | F5: la auditoría tiene su propia instancia de PostgreSQL. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-04 | Degradación controlada de fuentes externas | RA3, F2, F4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). F3: nuevo estado terminal `MERGED` desde `REPORTED` y `VALIDATED` (D-F3-03), y `ia-contexto.md` se alinea con el código y `acuerdo-api.md` (D-F3-05). [...] | F5: Sigue vigente. F3: Sigue vigente, ampliada por el ADR de F3. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-06 | Manejador global de excepciones y ApiError | RA2 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-07 | Almacenamiento de adjuntos en disco | F2 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-08 | Paginación y filtrado para mapas | RA1, F1 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-10 | Identificadores UUID contra IDOR | RA2, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. [...] | F5: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-11 | Detección preventiva de duplicados | F3, F4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
-| ADR-12 | Autenticación multirol y RBAC | ARQ, F5 | F5: se añade el rol `AUDITOR` (seis roles) (D-F5-05). [...] | F5: Sustituida o complementada, según #83. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-08 | Paginación y filtrado para mapas | RA1, F1 | F1: el mapa pide solo el área visible con los filtros comunes, avisa si se recorta y agrupa los marcadores, en lugar de pedir todo el mundo con `limit=5000` (D-F1-03). [...] | F1: Sigue vigente, ampliada (coordinar con D-RA1-01). [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-10 | Identificadores UUID contra IDOR | RA2, F3, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. F3: `Report` usa UUID y `GET /api/reports/{id}` comprueba que el reporte sea del usuario o que consulte personal municipal. [...] | F5: Sigue vigente. F3: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-11 | Detección preventiva de duplicados | F3, F4 | F3: la detección preventiva pasa a ser el momento en que el ciudadano se suma a una incidencia existente; incluye `REOPENED` y usa un radio configurable único (D-F3-02). [...] | F3: Sigue vigente; el ADR de F3 la amplía y la cita. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-12 | Autenticación multirol y RBAC | ARQ, F1, F5 | F5: se añade el rol `AUDITOR` (seis roles) (D-F5-05). F1: sin roles nuevos; `TECHNICIAN` accede al panel y a sus indicadores (D-F1-01). [...] | F5: Sustituida o complementada, según #83. F1: no la cambia. [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-13 | Observabilidad local con el perfil k6 | RA4 | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 | ADR-14 | Aislamiento de la base de datos de tests | ARQ | [...] | [Sigue vigente / Sustituida / Obsoleta] |
 
@@ -1146,6 +1146,19 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | Tema `urbanpulse.incident-events`: `IncidentReported`, `IncidentStatusChanged`, `AssignmentCreated`, `AssignmentUpdated` y `AttachmentAdded` | Monolito (publica) y auditoría (consume) | Nuevo | Sobre de D-F5-01 | Interno, a través del broker | Sí |
 | Tema `urbanpulse.user-events`: `UserAccountCreated`, `UserRoleChanged` y `UserAccountDeactivated` | Monolito (publica) y auditoría (consume) | Nuevo | Sobre de D-F5-01 | Interno, a través del broker | Sí |
 | `POST /api/admin/users` | Monolito | Modificado: admite el rol `AUDITOR` | `CreateManagedUserRequest` | `ADMIN` | Sí |
+| `GET /api/dashboard/summary` | Monolito | Nuevo (F1) | `DashboardSummaryResponse` | `OPERATOR`, `TECHNICIAN`, `ADMIN` | Sí |
+| `GET /api/incidents` | Monolito | Modificado (F1): filtros `district`, `assignedToMe`, `minReports` y estado y categoría múltiples | `IncidentResponse` (añade `reportCount` y `mergedIntoIncidentId`) | Público; `assignedToMe`, personal municipal | Sí |
+| `GET /api/incidents/map` | Monolito | Modificado (F1): filtros comunes, respuesta con `items`, `totalInBounds` y `truncated`, sin `description` | `MapIncidentsResponse` | Público | No: cambia el formato de respuesta (solo lo usa nuestro frontend) |
+| `POST /api/reports` | Monolito | Nuevo (F3) | `CreateReportRequest`, `ReportResponse` | `CITIZEN`, `OPERATOR`, `ADMIN` | Sí |
+| `POST /api/incidents` | Monolito | Modificado (F3): crea internamente un reporte con su incidencia; obsoleto | `CreateIncidentRequest`, `IncidentResponse` | `CITIZEN`, `OPERATOR`, `ADMIN` | Sí |
+| `GET /api/incidents/{id}/reports` | Monolito | Nuevo (F3) | `ReportResponse` en la página común de D-RA1-01 | `OPERATOR`, `TECHNICIAN`, `ADMIN` | Sí |
+| `GET /api/users/me/reports` | Monolito | Nuevo (F3) | `ReportResponse` en la página común de D-RA1-01 | Autenticado | Sí |
+| `GET /api/reports/{id}` | Monolito | Nuevo (F3) | `ReportResponse` con `ReportLinkResponse` | Autor o personal municipal | Sí |
+| `GET /api/incidents/{id}/grouping-suggestions` y `POST .../{candidateId}/dismiss` | Monolito | Nuevo (F3) | `GroupingSuggestionResponse` | `OPERATOR`, `ADMIN` | Sí |
+| `POST /api/incidents/{targetId}/merge` | Monolito | Nuevo (F3) | `MergeIncidentsRequest`, `IncidentResponse` | `OPERATOR`, `ADMIN` | Sí |
+| `POST /api/incidents/{id}/split` | Monolito | Nuevo (F3) | `SplitIncidentRequest`, `IncidentResponse` | `OPERATOR`, `ADMIN` | Sí |
+| `GET /api/users/me/notifications` | Monolito | Nuevo (F3); sustituye a `GET /api/notifications/user/{userId}` | `NotificationResponse` en la página común de D-RA1-01 | Autenticado | No para quien use la ruta antigua |
+| Tema `urbanpulse.incident-events`: `ReportSubmitted`, `IncidentsMerged`, `IncidentSplit` y `GroupingSuggestionDismissed` | Monolito (publica) y auditoría (consume) | Nuevo (F3) | Sobre de D-F5-01 | Interno, a través del broker | Sí |
 
 ### 7.3. Datos: titularidad por servicio
 
@@ -1153,6 +1166,7 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 |---|---|---|
 | [...] | [...] | [...] |
 | Auditoría | PostgreSQL `urbanpulse_audit`, en su propio contenedor | Registro inmutable de eventos (`audit_events`) y proyecciones de consulta (`incident_status_history`) |
+| Monolito (F3) | PostgreSQL actual del monolito | Incidencias normalizadas, reportes ciudadanos (`reports`), historial de vínculos (`report_incident_links`) y descartes de sugerencias (`grouping_dismissals`) |
 
 ### 7.4. Matriz de fallos
 
@@ -1163,6 +1177,10 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | Broker de mensajes | No disponible | Los eventos quedan en `outbox_events` y el publicador reintenta; el flujo de incidencias no se bloquea | Parar el broker, cambiar estados, arrancarlo y comprobar que la tabla de salida se vacía y la auditoría recibe todos los eventos |
 | BD de auditoría | No disponible | El consumidor no confirma los mensajes, que siguen en la cola; el health check de la auditoría pasa a `DOWN` | Parar la BD, cambiar estados, recuperarla y comprobar que no falta ningún evento |
 | Mensaje de auditoría | Duplicado o con versión de esquema desconocida | El duplicado se descarta por `eventId`; el desconocido pasa a la cola de cartas muertas tras varios reintentos, con alerta | Test de integración que publica un evento dos veces y otro con una versión no soportada |
+| Fusión, separación o reporte simultáneos (F3) | Dos operaciones cambian la misma incidencia a la vez | El bloqueo optimista rechaza la segunda con `409 Conflict` y no se pierde ningún reporte; un reporte para una incidencia ya fusionada se añade a la principal | Test de integración con dos transacciones concurrentes sobre la misma incidencia |
+| Notificaciones a quienes reportaron (F3) | Falla la creación de notificaciones después del *commit* | El cambio de estado se mantiene; el fallo queda en el log con el `incidentId` | Test que fuerza un error en el *listener* y comprueba que el estado cambió |
+| Indicadores del panel (F1) | `GET /api/dashboard/summary` lento o con error | El mapa y la lista siguen funcionando; los indicadores muestran "no disponible" | Test del frontend con el endpoint simulado devolviendo error |
+| Mapa del panel (F1) | Más incidencias en el área visible que el límite | Se devuelven las más recientes con `truncated = true` y el mapa pide acercarse o filtrar | Test de integración con datos por encima del límite |
 
 ### 7.5. Seguridad
 
@@ -1171,6 +1189,10 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 ### 7.6. Privacidad y aspectos legales
 
 [Datos personales, retención, licencias de datos y condiciones de uso de proveedores externos].
+
+**Unificación de reportes (F3):** quién reporta es un dato personal. El público solo ve `reportCount`; los reportes de una incidencia solo los ve el personal municipal; cada ciudadano solo ve los suyos (`GET /api/reports/{id}` comprueba la propiedad); los eventos solo llevan el UUID de quien reporta, nunca el texto del reporte ni su email. Los reportes migrados no tienen autor (D-F3-05).
+
+**Panel (F1):** solo muestra datos que ya ve el personal municipal; el filtro "asignadas a mí" usa el usuario de la sesión y no un identificador enviado por el cliente.
 
 **Auditoría (F5):** los eventos solo identifican al actor por su UUID y su rol; no llevan nombre, email, IP ni contraseñas. El registro de auditoría describe la actividad de personas identificables (personal municipal y ciudadanía), así que solo lo consultan `AUDITOR` y `ADMIN`, y `GET /api/incidents/{id}/status-changes` sigue sin mostrar el actor. El plazo de retención y una posible anonimización posterior están pendientes de decidir con el cliente (D-F5-03).
 
@@ -1187,17 +1209,17 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | D-ARQ-03 | Acceso del frontend a los servicios (API Gateway) | ARQ | Propuesta | [Sí / No] |
 | D-ARQ-04 | Base de datos por servicio y gestión del esquema | ARQ | Propuesta | [Sí / No] |
 | D-ARQ-05 | Despliegue local, configuración externa y descubrimiento de servicios | ARQ | Propuesta | [Sí / No] |
-| D-F1-01 | Alcance del dashboard frente a Explorar y Analítica, y vista por rol | F1 | Propuesta | [Sí / No] |
-| D-F1-02 | Indicadores y endpoint de agregados | F1 | Propuesta | [Sí / No] |
-| D-F1-03 | Carga de muchas incidencias en el mapa | F1 | Propuesta | [Sí / No] |
+| D-F1-01 | Alcance del dashboard frente a Explorar y Analítica, y vista por rol | F1 | Propuesta | Sí |
+| D-F1-02 | Indicadores y endpoint de agregados | F1 | Propuesta | No |
+| D-F1-03 | Carga de muchas incidencias en el mapa | F1 | Propuesta | Sí |
 | D-F2-01 | Proveedor externo de imágenes | F2 | Propuesta | [Sí / No] |
 | D-F2-02 | Flujo de subida, validación, miniaturas y borrado | F2 | Propuesta | [Sí / No] |
 | D-F2-03 | Migración de los adjuntos actuales y comportamiento ante fallos del proveedor | F2 | Propuesta | [Sí / No] |
-| D-F3-01 | Modelo de reporte ciudadano frente a incidencia normalizada | F3 | Propuesta | [Sí / No] |
-| D-F3-02 | Criterio y modo de agrupación de reportes | F3 | Propuesta | [Sí / No] |
-| D-F3-03 | Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias | F3 | Propuesta | [Sí / No] |
-| D-F3-04 | Trazabilidad, notificaciones y eventos de auditoría | F3 | Propuesta | [Sí / No] |
-| D-F3-05 | Migración de las incidencias existentes | F3 | Propuesta | [Sí / No] |
+| D-F3-01 | Modelo de reporte ciudadano frente a incidencia normalizada | F3 | Propuesta | Sí |
+| D-F3-02 | Criterio y modo de agrupación de reportes | F3 | Propuesta | Sí |
+| D-F3-03 | Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias | F3 | Propuesta | Sí |
+| D-F3-04 | Trazabilidad, notificaciones y eventos de auditoría | F3 | Propuesta | No |
+| D-F3-05 | Migración de las incidencias existentes | F3 | Propuesta | No |
 | D-F4-01 | Datasets de Open Data Málaga seleccionados | F4 | Propuesta | [Sí / No] |
 | D-F4-02 | Integración con AEMET | F4 | Propuesta | [Sí / No] |
 | D-F4-03 | Base de datos propia y modelo normalizado | F4 | Propuesta | [Sí / No] |
@@ -1243,6 +1265,21 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 5. Dashboard de auditoría en el frontend y métricas del consumidor en Grafana.
 
 **Dependencias de F5:** D-ARQ-01 (broker), D-ARQ-02 (token de acceso), D-ARQ-03 (acceso del frontend), D-RA1-01 (paginación), D-RA2-02 (`X-Request-ID`) y D-F3-04 (eventos de fusión y separación).
+
+**Unificación de reportes (F3):**
+
+1. `reporterId` y entidad `Report` con la migración 1:1 de las incidencias existentes (D-F3-01 y D-F3-05).
+2. `POST /api/reports` con confirmación del ciudadano, radio configurable y `REOPENED` en la detección (D-F3-02).
+3. Sugerencias de agrupación, fusión y separación con bloqueo optimista y estado `MERGED` (D-F3-03).
+4. Historial de vínculos, "mis reportes", notificaciones a quienes reportaron y eventos hacia la auditoría (D-F3-04).
+
+**Panel de operadores y técnicos (F1):**
+
+1. Filtros comunes (`Specification`) en `GET /api/incidents` y `GET /api/incidents/map`, con área visible y aviso de recorte (D-F1-03).
+2. `GET /api/dashboard/summary` con los mismos filtros (D-F1-02).
+3. Página `/panel` con indicadores, mapa con marcadores agrupados y lista paginada, y vista por rol (D-F1-01).
+
+**Dependencias de F1 y F3:** D-RA1-01 (formato de página), D-ARQ-04 (cambios de esquema), D-F5-01 y D-F5-02 (sobre de los eventos y tabla de salida). F1 usa `reportCount` de F3, así que F3 empieza antes.
 
 ## 10. Estrategia de verificación
 
