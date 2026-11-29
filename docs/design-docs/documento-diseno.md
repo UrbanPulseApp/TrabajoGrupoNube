@@ -23,7 +23,7 @@
 | 6.2 y 6.4 | Dashboard y unificación de reportes | @NachoGarcia15 | [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86) |
 | 6.3 | Imágenes en un servicio externo | @MarioMerZap | [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86) |
 | 6.5 | Microservicio de contexto externo | @IvanPDcode, @GregorioMerchan | [#84](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/84) |
-| 6.6 | Microservicio de auditoría | @IvanPDcode, @GregorioMerchan | [#85](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/85) |
+| 6.6 | Microservicio de auditoría | @IvanPDcode | [#85](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/85) |
 | 7.6, 8 y 9 | Privacidad, registro de decisiones y plan | Cada responsable añade lo de su área | |
 
 ## 1. Resumen ejecutivo
@@ -542,7 +542,7 @@ Enunciado: "Microservicio de extracción, normalización y gestión de datos ext
 
 ### 6.6. Microservicio de auditoría y rol AUDITOR (F5)
 
-Responsables: @IvanPDcode, @GregorioMerchan. Issue: [#85](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/85).
+Responsables: @IvanPDcode. Issue: [#85](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/85).
 
 Enunciado: "Microservicio de auditoría, con base de datos también independiente, que recoja la información sobre todos los estados por los que pasa una incidencia, los cambios realizados, qué usuario los realizó, etc. Deberá incluir un dashboard que permita el análisis de esta información. Implica también la creación de un nuevo rol de usuario en el sistema, los auditores, que tendrá, junto con los administradores, acceso a esta información."
 
