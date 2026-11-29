@@ -593,44 +593,97 @@ Observabilidad del microservicio (se coordina con D-RA2-02 y D-RA4-01):
 
 ##### D-F5-01: Catálogo y esquema de los eventos de auditoría
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** La auditoría solo sabe lo que el monolito le cuenta. El formato del evento es un contrato entre servicios: cambiarlo después obliga a migrar productores, consumidores y datos ya guardados. El enunciado pide todos los estados, los cambios y el usuario que los hizo, y RA2 pide seguir la incidencia por su UUID entre servicios.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Eventos de dominio específicos por tipo, con un sobre común | Expresan la intención del cambio; el consumidor no tiene que interpretar diferencias entre filas; se versionan por tipo. | Hay que publicar el evento en cada punto del código que modifica el agregado. |
+| B | Evento genérico `EntityChanged` con las columnas modificadas (captura de cambios de la BD) | No hay que tocar la lógica de negocio. | Acopla la auditoría al esquema de tablas del monolito; se pierden el motivo y la intención; necesita infraestructura adicional. |
+| C | Usar los logs de la aplicación como registro de auditoría | Sin desarrollo adicional. | Los logs sirven para operar y se rotan; no garantizan integridad ni completitud y no permiten consultas por incidencia o por usuario. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A. Todos los eventos comparten este sobre en JSON:
+
+```json
+{
+  "eventId": "8b6f0c1e-4d2a-4c5e-9f1a-2b3c4d5e6f70",
+  "eventType": "IncidentStatusChanged",
+  "schemaVersion": 1,
+  "occurredAt": "2026-11-29T10:15:30Z",
+  "incidentId": "3f2a9d4c-7b1e-4a8f-9c6d-1e2f3a4b5c6d",
+  "actor": { "actorId": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f", "role": "OPERATOR" },
+  "correlationId": "5e7a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c",
+  "payload": {
+    "previousStatus": "VALIDATED",
+    "newStatus": "ASSIGNED",
+    "reason": "Asignada a la brigada de alumbrado"
+  }
+}
+```
+
+Catálogo inicial:
+
+| Evento | Cuándo se publica | `payload` |
+|---|---|---|
+| `IncidentReported` | Alta de la incidencia (`IncidentService.create`) | Categoría, coordenadas y estado inicial `REPORTED` |
+| `IncidentStatusChanged` | Cualquier transición (`IncidentService.transition` y `AssignmentService`) | `previousStatus`, `newStatus` y `reason` |
+| `AssignmentCreated` y `AssignmentUpdated` | Alta o cambio de una asignación | `assignmentId` y los campos antes y después (estado, equipo y notas) |
+| `AttachmentAdded` | Subida de una evidencia | `attachmentId`, tipo MIME y tamaño, no el fichero |
+| Fusión y separación de incidencias | Los define F3 en D-F3-04 | Mismo sobre |
+| `UserAccountCreated`, `UserRoleChanged` y `UserAccountDeactivated` | Gestión de cuentas por `ADMIN` | `userId` y el rol antes y después; nunca la contraseña ni su hash |
+
+Reglas del sobre:
+
+- `incidentId` es el UUID de la incidencia (D-RA2-01). Los eventos de cuentas llevan `userId` en su lugar. `eventId` es un UUID propio del evento y sirve para descartar duplicados.
+- `occurredAt` va en UTC (`Instant`, ISO-8601), no en `LocalDateTime` como `StatusChange.changedAt`.
+- `actor` lleva solo el UUID y el rol del usuario autenticado, no su nombre ni su email (7.6).
+- Versionado: `schemaVersion` por tipo de evento. Añadir campos no cambia la versión y el consumidor ignora los que no conoce. Un cambio incompatible crea una versión nueva y el consumidor admite las dos durante la transición. El contrato se comprueba con pruebas de contrato dirigidas por el consumidor, para detectar en CI cualquier cambio del monolito que rompa a la auditoría.
+
+- **Consecuencias:** Hay que publicar el evento en cada punto que modifica una incidencia, una asignación, un adjunto o una cuenta, y obtener el actor y su rol del usuario autenticado. El catálogo queda abierto a los eventos de F3.
 - **Estado:** Propuesta
 
 ##### D-F5-02: Envío de eventos sin pérdidas
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** El enunciado pide que la auditoría recoja *todos* los estados, y RA3, que la caída de un componente no bloquee el resto. Con llamadas REST síncronas, la disponibilidad de "cambiar el estado" sería el producto de la del monolito y la de la auditoría, y cada servicio tendría que esperar al otro (acoplamiento temporal). Hay que cubrir dos fallos: que caiga la auditoría y que caiga el broker justo después de guardar el cambio y antes de publicar el evento.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | REST síncrono del monolito a la auditoría en cada cambio | Sencillo y conocido. | Si la auditoría cae, o se bloquea el cambio de estado o se pierde el evento. Obliga a añadir apertura de circuitos y reintentos, y el monolito sigue conociendo a la auditoría. |
+| B | REST asíncrono con reintentos desde una cola en memoria del monolito | No hace esperar al usuario. | Los eventos en memoria se pierden si el monolito se reinicia, y el monolito sigue acoplado a la auditoría. |
+| C | Pub/sub con suscripción duradera, publicando directamente después del commit | El monolito no conoce a sus suscriptores y el broker guarda los mensajes mientras la auditoría no está. | Si el broker no responde después del commit, el evento se pierde: son dos escrituras sin atomicidad. |
+| D | Pub/sub con suscripción duradera, publicando desde una tabla de salida en la BD del monolito | Las ventajas de C, y además la tabla de salida cubre la caída del broker. | Un broker y un publicador más que operar; consistencia eventual, porque la auditoría va unos segundos por detrás. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** D. Se descartan A y B porque acoplan el monolito a la auditoría, y C porque un fallo del broker justo después del commit haría perder el evento.
+  - **Tabla de salida** (*transactional outbox*, tabla `outbox_events` en la BD del monolito): el evento se guarda en la misma transacción local que el cambio de la incidencia, de modo que se guardan los dos o ninguno. Un publicador lee los pendientes en orden de inserción, los publica y los marca como enviados; si el broker no responde, reintenta con espera creciente. Complementa a la suscripción duradera: esta cubre la caída de la auditoría, y la tabla de salida, la caída del broker justo después del commit. Así se cumple el requisito de resiliencia del enunciado: que un componente no esté disponible no bloquea el flujo de incidencias ni hace perder eventos.
+  - **Broker:** temas `urbanpulse.incident-events` y `urbanpulse.user-events`. La auditoría tiene una suscripción duradera a cada uno, con mensajes persistentes y confirmación manual después de guardar el evento en su BD. La tecnología la fija D-ARQ-01; se propone RabbitMQ, donde la suscripción duradera es una cola durable enlazada al tema.
+  - **Entrega al menos una vez e idempotencia:** el broker puede entregar un mensaje dos veces. La auditoría lo detecta por `eventId` (clave única) y lo descarta.
+  - **Orden:** el publicador envía en orden de inserción y las consultas ordenan por `occurredAt`, así que un mensaje reentregado no desordena el historial.
+  - **Mensajes que fallan siempre** (por ejemplo, con una versión de esquema desconocida): tras varios reintentos pasan a una cola de cartas muertas, con métrica y alerta, para no bloquear la cola principal.
+
+  Comportamiento en dos escenarios que justifican la propuesta:
+  - *¿Qué pasa si cae temporalmente el servicio de auditoría?* El monolito sigue cambiando incidencias sin enterarse. Los eventos se acumulan en la cola durable (o en `outbox_events`, si el que cae es el broker) y se entregan cuando la auditoría vuelve, sin perder ninguno. Mientras tanto, el dashboard de auditoría avisa de que no está disponible y el resto de la aplicación funciona con normalidad.
+  - *¿Qué hay que hacer para añadir un servicio de estadísticas?* Nada en el monolito ni en la auditoría: el nuevo servicio crea su propia suscripción duradera a los mismos temas y construye su propia vista.
+- **Consecuencias:** El despliegue local incorpora un broker y el monolito, una tabla `outbox_events` y un publicador (D-ARQ-05); los eventos ya publicados se purgan periódicamente. Se acepta la consistencia eventual, porque un registro histórico puede ir unos segundos por detrás. Si hace falta más capacidad, varias instancias de la auditoría consumen de la misma cola (pub/sub combinado con una cola punto a punto que reparte los mensajes entre ellas).
 - **Estado:** Propuesta
 
 ##### D-F5-03: Base de datos de solo inserción
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** El enunciado exige una base de datos independiente. Un registro de auditoría solo tiene valor si nadie puede alterar lo registrado, y el dashboard necesita consultas por incidencia, por usuario y por periodo sin cargar el monolito. En términos de CQRS, es la base de datos de consulta construida con los eventos de dominio.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Esquema `audit` dentro de la BD PostgreSQL del monolito | No añade contenedores. | Incumple la BD independiente del enunciado y el principio de una BD privada por servicio; una caída o un pico de carga en una afecta a la otra. |
+| B | PostgreSQL propio del microservicio, con una tabla de eventos de solo inserción y proyecciones de consulta | Misma tecnología que el resto (ADR-03); JSONB para el `payload`; índices y funciones de ventana para el dashboard. | Un contenedor más que operar. |
+| C | Almacén de documentos o motor de búsqueda (MongoDB, Elasticsearch) | Esquema flexible y búsqueda de texto. | Tecnología nueva para el equipo; no aporta nada que PostgreSQL no cubra con este volumen. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B, con una base de datos `urbanpulse_audit` en su propio contenedor.
+  - **Tabla `audit_events`** (registro inmutable): `event_id` (UUID, único), `event_type`, `schema_version`, `incident_id`, `actor_id`, `actor_role`, `occurred_at`, `received_at`, `correlation_id` y `payload` (JSONB). Índices por `(incident_id, occurred_at)`, `(actor_id, occurred_at)` y `(event_type, occurred_at)`.
+  - **Proyecciones de consulta**, actualizadas al consumir cada evento: `incident_status_history` guarda una fila por cada estado de cada incidencia, con su entrada, su salida y su duración, para calcular los tiempos entre estados sin recorrer todo el registro. Si una proyección se corrompe, se reconstruye reprocesando `audit_events`.
+  - **Protección frente a modificaciones:** el usuario de BD del microservicio solo tiene `INSERT` y `SELECT` sobre `audit_events` (sin `UPDATE` ni `DELETE`) y la API no ofrece operaciones de escritura. Las proyecciones sí admiten `UPDATE`, porque son datos derivados.
+  - **Retención:** se conservan los eventos mientras exista la incidencia más el plazo que fije el cliente (cuestión abierta).
+- **Consecuencias:** El microservicio es el único dueño de esta BD (7.3) y ningún otro servicio la consulta. El esquema se gestiona según D-ARQ-04. ADR-03 sigue vigente, ampliado a varias instancias de PostgreSQL.
 - **Estado:** Propuesta
 
 ##### D-F5-04: Relación con StatusChange
