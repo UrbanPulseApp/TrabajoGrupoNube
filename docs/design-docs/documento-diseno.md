@@ -1,13 +1,11 @@
 # Documento de diseño de UrbanPulse: iteración 2
 
-> Cada responsable edita solo sus secciones (ver la tabla de responsables). Sustituye los campos entre corchetes y borra las indicaciones que no necesites. Para la primera versión basta con explicar los cambios que se van a realizar: secciones 1 a 3 y, en cada área de la sección 6, la situación actual, los cambios propuestos y la propuesta de cada decisión. Incluye solo decisiones difíciles de revertir (modelo de datos, comunicación entre servicios, almacenamiento, seguridad); los detalles de interfaz no van aquí. Mantén las alternativas aunque la solución parezca sencilla.
-
 | Metadato | Valor |
 |---|---|
-| Estado | Borrador |
-| Versión | 0.1 |
+| Estado | Borrador: versión preliminar para la revisión del cliente |
+| Versión | 0.1 (entrega preliminar del 2026-11-30) |
 | Autoría | Equipo UrbanPulse (ver responsables por sección) |
-| Fecha de creación / última revisión | 2026-11-26 / 2026-11-29 |
+| Fecha de creación / última revisión | 2026-11-26 / 2026-11-30 |
 | Iteración | 2: evolución a monolito más microservicios |
 | Revisores | @GregorioMerchan y @JavierSantiburcio (Reviewers del repositorio); cliente: profesor de la asignatura |
 | Aprobación del cliente | Pendiente (ver [acta](validacion-cliente.md)) |
@@ -120,16 +118,16 @@ Estos SLOs se aplican a pruebas reproducibles de la iteración. No se fija dispo
 
 | ADR | Título | Áreas que pueden afectarlo | Qué cambia | Propuesta |
 |---|---|---|---|---|
-| ADR-01 | React para el frontend | F1, F5 | F5: el dashboard de auditoría es una página más de la SPA. F1: el panel (`/panel`) es otra página de la SPA y añade una librería de agrupación de marcadores para Leaflet. [...] | F5: Sigue vigente. F1: Sigue vigente. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-01 | React para el frontend | F1, F5 | F5: el dashboard de auditoría es una página más de la SPA. F1: el panel (`/panel`) es otra página de la SPA y añade una librería de agrupación de marcadores para Leaflet. | F5: Sigue vigente. F1: Sigue vigente. |
 | ADR-02 | Spring Boot, monolito modular | ARQ | El monolito sigue siendo el núcleo de incidencias; F4 y F5 se proponen como servicios independientes, no como sustitución completa del monolito. | Tras validar, conservar ADR-02 para el núcleo y complementarlo si se aprueban los servicios. |
 | ADR-03 | PostgreSQL en Docker con JPA | ARQ, F4, F5 | F4 y F5 proponen bases propias; F5 propone PostgreSQL en un contenedor separado. La gestión del esquema de cada servicio se decide en D-ARQ-04. | Tras validar, conservar para el monolito y crear decisiones complementarias para motores/esquemas independientes. |
 | ADR-04 | Degradación controlada de fuentes externas | RA3, F2, F4 | Mantener el principio de no bloquear el registro de incidencias por fallos de enriquecimiento; precisar el comportamiento por dependencia en RA3 y F4. | Propuesta: complementar tras validar la estrategia por dependencia; no marcar obsoleto ahora. |
-| ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). F3: nuevo estado terminal `MERGED` desde `REPORTED` y `VALIDATED` (D-F3-03), y `ia-contexto.md` se alinea con el código y `acuerdo-api.md` (D-F3-05). [...] | F5: Sigue vigente. F3: Sigue vigente, ampliada por el ADR de F3. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). F3: nuevo estado terminal `MERGED` desde `REPORTED` y `VALIDATED` (D-F3-03), y `ia-contexto.md` se alinea con el código y `acuerdo-api.md` (D-F3-05). | F5: Sigue vigente. F3: Sigue vigente, ampliada por el ADR de F3. |
 | ADR-06 | Manejador global de excepciones y ApiError | RA2 | Conservar el formato de errores; añadir correlación uniforme entre respuestas, llamadas internas y logs sin sustituir el DTO de error. | Propuesta: conservar y complementar tras validar RA2. |
 | ADR-07 | Almacenamiento de adjuntos en disco | F2 | F2 propone conservar el acceso a adjuntos antiguos y PDF, y almacenar nuevas imágenes en Cloudinary detrás de `ImageStorage` (D-F2-01/03). | F2: ampliada; ADR-07 sigue para legado/PDF y la parte de imágenes requerirá ADR propio si el cliente lo acepta. |
 | ADR-08 | Paginación y filtrado para mapas | RA1, F1 | F1: el mapa pide solo el área visible con filtros, avisa si se recorta y agrupa marcadores (D-F1-03); queda fuera de la paginación común por ser una consulta espacial acotada. RA1: aplicar paginación a los listados masivos y a los nuevos listados de F3/F5. | Propuesta: conservar el tratamiento espacial de F1 y complementar con RA1 tras acordar excepciones y formato. |
 | ADR-10 | Identificadores UUID contra IDOR | RA2, F3, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. F3: `Report` usa UUID y `GET /api/reports/{id}` comprueba que el reporte sea del usuario o que consulte personal municipal. RA2: reutilizar el UUID de `Incident` entre servicios; no sustituye autorización. | Propuesta: ADR-10 sigue vigente; citarlo desde las decisiones nuevas, sin sustituirlo. |
-| ADR-11 | Detección preventiva de duplicados | F3, F4 | F3: la detección preventiva pasa a ser el momento en que el ciudadano se suma a una incidencia existente; incluye `REOPENED` y usa un radio configurable único (D-F3-02). [...] | F3: Sigue vigente; el ADR de F3 la amplía y la cita. [Sigue vigente / Sustituida / Obsoleta] |
+| ADR-11 | Detección preventiva de duplicados | F3, F4 | F3: la detección preventiva pasa a ser el momento en que el ciudadano se suma a una incidencia existente; incluye `REOPENED` y usa un radio configurable único (D-F3-02). | F3: Sigue vigente; el ADR de F3 la amplía y la cita. |
 | ADR-12 | Autenticación multirol y RBAC | ARQ, F1, F5 | F5: se añade el rol `AUDITOR` (seis roles) (D-F5-05). F1: sin roles nuevos; `TECHNICIAN` accede al panel y a sus indicadores (D-F1-01). ARQ: la sesión del usuario permanece en el monolito; la autenticación de llamadas entre servicios se define en D-ARQ-02. | Propuesta: mantener la sesión/RBAC del monolito y, tras validar, añadir ADR complementario para servicios; coordinar `AUDITOR` con F5. |
 | ADR-13 | Observabilidad local con el perfil k6 | RA4 | RA4 propone añadir logs JSON correlacionados y métricas/paneles para los microservicios manteniendo la seguridad por perfil (D-RA4-01). | Sigue vigente y se amplía; solo se sustituye si la observabilidad de producción cambia el modelo. |
 | ADR-14 | Aislamiento de la base de datos de tests | ARQ | Extender el principio de aislamiento a los tests de F4 y F5; cada servicio no debe escribir en los datos operativos de otro servicio. | Propuesta: mantener ADR-14 y replicar su aislamiento por servicio. |
@@ -1235,8 +1233,8 @@ No se añaden endpoints de negocio ni tablas. Cada servicio expone health/readin
 ### 7.1. Diagramas C4
 
 - **Contexto (nivel 1):** los actores y objetivo del sistema se mantienen; F4/F5 y el camino de acceso son contenedores/componentes propuestos para la iteración 2.
-- **Contenedores (nivel 2):** el nivel 1 no cambia; la propuesta de iteración 2 se recoge en [C4 nivel 2 — propuesta](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.drawio) y su [exportación PNG](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.png). Distingue el monolito actual de F4/F5 propuestos; no sustituye el C4 vigente ni da por cerrados el broker, proxy o motor de F4.
-- **Componentes (nivel 3):** no se añade un diagrama en esta propuesta; los contratos y decisiones por servicio se describen en 6.1 y 6.5–6.9.
+- **Contenedores (nivel 2):** el nivel 1 no cambia; la propuesta de iteración 2 se recoge en [C4 nivel 2: propuesta](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.drawio) y su [exportación PNG](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.png). Distingue el monolito actual de F4/F5 propuestos; no sustituye el C4 vigente ni da por cerrados el broker, proxy o motor de F4.
+- **Componentes (nivel 3):** no se añade un diagrama en esta propuesta; los contratos y decisiones por servicio se describen en 6.1 y 6.5 a 6.9.
 
 Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C4/`.
 
@@ -1308,8 +1306,6 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 
 ### 7.6. Privacidad y aspectos legales
 
-[Datos personales, retención, licencias de datos y condiciones de uso de proveedores externos].
-
 **Arquitectura y RA2/RA3:** `incidentId`, `eventId` y `correlationId` son identificadores técnicos, no datos de autenticación. Evitar registrar payloads sensibles junto a los IDs; acordar retención y acceso a logs con RA4. La caché de fuentes externas debe respetar licencia, atribución y vigencia definidas por F4.
 
 **Unificación de reportes (F3):** quién reporta es un dato personal. El público solo ve `reportCount`; los reportes de una incidencia solo los ve el personal municipal; cada ciudadano solo ve los suyos (`GET /api/reports/{id}` comprueba la propiedad); los eventos solo llevan el UUID de quien reporta, nunca el texto del reporte ni su email. Los reportes migrados no tienen autor (D-F3-05).
@@ -1373,7 +1369,6 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 
 | Decisión | ADR |
 |---|---|
-| [...] | [...] |
 
 ### 8.2. Reserva propuesta para la issue #82
 
@@ -1387,12 +1382,9 @@ D-RA4-01/02 amplían ADR-13 y no requieren número nuevo mientras no cambie su d
 
 ## 9. Plan de implementación e hitos
 
-1. **Hito 1:** [Entrega demostrable].
-2. **Hito 2:** [...].
-
 **Dependencias entre áreas:** F4/F5 requieren primero validar D-ARQ-01 a D-ARQ-03; F3/F5 dependen de D-RA1-01 y D-RA2-02. RA3 se concreta con F2 (Cloudinary), F4 (fuentes/caché), F5 (outbox/broker) y RA4 (métricas/alertas y medición).
 
-**Arquitectura y calidad transversal (ARQ, RA1–RA3):**
+**Arquitectura y calidad transversal (ARQ, RA1 a RA3):**
 
 1. Validar estilo de comunicación, autenticación, acceso frontend, titularidad de datos y paginación con F1/F3/F4/F5 y el cliente; reservar números de ADR solo para decisiones aceptadas o modificadas.
 2. Preparar fundamentos por servicio: bases y migraciones aisladas, configuración de Compose/DNS, emisión y validación de tokens, rutas de entrada y propagación de `X-Request-ID`.
@@ -1454,7 +1446,6 @@ D-RA4-01/02 amplían ADR-13 y no requieren número nuevo mientras no cambie su d
 | RA4-F2 | Subida autorizada, carga inválida, caída de Cloudinary y fallo al guardar metadatos | Local/proveedor de prueba; archivos válidos e inválidos; sin borrar legado | No persiste URL arbitraria; secretos ausentes del frontend/logs; error recuperable y limpieza/reintento comprobables | Informe de integración, logs redactados y estado de activos en proveedor/BD |
 | RA4-OBS-1 | Ejecutar k6 y consultar métricas y logs correlacionados | Entorno B de `resultados-k6.md`, base `urbanpulse_k6`, tres repeticiones | 500 req/s durante 1 min; p95 < 500 ms; errores < 1 %; `dropped_iterations = 0`; mismo `X-Request-ID` entre saltos instrumentados | Informe k6, export de Grafana/Prometheus y muestra JSON sin datos personales |
 | RA4-OBS-2 | Parar un servicio/BD o bloquear consumidor y observar recuperación | Compose local con servicios de la iteración 2 | Health refleja indisponibilidad; fallo identificable; tras recuperar no se pierden eventos y se elimina el retraso | Paneles, logs correlacionados y resultado del consumidor |
-| RQ-... | [k6, integración, fallo inyectado] | [...] | [...] | [Informe, logs, test en CI] |
 
 ## 11. Riesgos y problemas abiertos
 
@@ -1481,7 +1472,7 @@ Recoge los riesgos y preguntas de todas las áreas. Cada área mantiene el detal
 
 | ID | Decisión final | Fecha | Dónde se discutió |
 |---|---|---|---|
-| — | Ninguno todavía; se completa durante la revisión y la validación. | — | — |
+| Ninguno | Ninguno todavía; se completa durante la revisión y la validación. | | |
 
 ## 12. Revisión y resultado
 
