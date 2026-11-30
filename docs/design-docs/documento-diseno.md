@@ -22,7 +22,7 @@
 | 4, 6.10, 7.7 y 10 | Requisitos de calidad, observabilidad y verificación | @MarioMerZap | [#83](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/83) |
 | 6.2 y 6.4 | Dashboard y unificación de reportes | @NachoGarcia15 | [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86) |
 | 6.3 | Imágenes en un servicio externo | @MarioMerZap | [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86) |
-| 6.5 | Microservicio de contexto externo | @IvanPDcode, @GregorioMerchan | [#84](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/84) |
+| 6.5 | Microservicio de contexto externo | @GregorioMerchan | [#84](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/84) |
 | 6.6 | Microservicio de auditoría | @IvanPDcode | [#85](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/85) |
 | 7.6, 8 y 9 | Privacidad, registro de decisiones y plan | Cada responsable añade lo de su área | |
 
@@ -624,125 +624,167 @@ Patrones evaluados:
 
 ### 6.5. Microservicio de contexto externo: Open Data y AEMET (F4)
 
-Responsables: @IvanPDcode, @GregorioMerchan. Issue: [#84](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/84).
+Responsables: @GregorioMerchan. Issue: [#84](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/84).
 
 Enunciado: "Microservicio de extracción, normalización y gestión de datos externos para dar contexto a las incidencias. Deben seleccionarse qué datos del open data se van a emplear y añadir además la información meteorológica a partir de la AEMET. Este microservicio debe tener su propia base de datos independiente. La extracción de la información deberá actualizarse también cada cierto tiempo."
 
 #### Situación actual
 
-[Qué existe hoy en el código: entidades, endpoints, pantallas. La issue recoge el punto de partida].
+- **Modelo y persistencia:** `UrbanContext` guarda el contexto asociado al UUID de una incidencia (distrito, barrio, dirección, meteorología, tráfico y fecha de captura); `ExternalObservation` guarda mediciones asociadas al contexto, con fuente, métrica, unidad, valor y fechas de observación e ingesta. `UrbanAsset` representa activos georreferenciados. Las entidades se encuentran en `backend/src/main/java/com/urbanpulse/entity/` y utilizan la BD del monolito.
+- **Obtención del contexto:** `ExternalContextService` reúne la información de `GeoLocationService`, `WeatherService` y `TrafficService`, implementados por `MockGeoLocationAdapter`, `MockWeatherAdapter` y `MockTrafficAdapter`. Los datos son simulados. `IncidentService` intenta capturar el contexto al registrar la incidencia y aplica valores de reserva si falla (ADR-04). La proximidad de activos se calcula con un prefiltrado por *bounding box* y Haversine, con radio de 100 m; `DatabaseDataLoader` carga activos de ejemplo.
+- **API y frontend:** `GET /api/incidents/{id}/context` devuelve `UrbanContextResponse` con observaciones y activos cercanos; `IncidentDetailPage` y `UrbanContextPanel` presentan esta información. El histórico público `GET /api/opendata/incidents` lo sirve `OpenDataIncidentService` desde `data/gecor/gecor-2026.csv`, separado de las incidencias operativas.
+- **Limitaciones:** no existe un microservicio independiente, ni una BD propia de contexto, ni extracción periódica de AEMET/Open Data. El histórico GECOR no es un inventario de activos ni una fuente de tráfico en tiempo real.
 
 #### Cambios propuestos
 
-[Resumen de lo que se va a cambiar en esta área].
+Extraer la adquisición, normalización y consulta de datos externos a un microservicio Spring Boot (F4) con PostgreSQL independiente. Cada fuente tendrá un adaptador y un proceso de actualización programado. El servicio consultará sus propios datos persistidos, no a los proveedores en cada alta de incidencia. Se seleccionan cartografía municipal, paradas EMT y semáforos, junto con observaciones meteorológicas de AEMET. El monolito seguirá siendo propietario de `Incident` y conservará una instantánea del contexto de cada incidencia; consultará F4 por REST interno según D-ARQ-01. El frontend continuará usando la API del monolito y mostrará la fuente, fecha y disponibilidad de los datos. No se introducirán datos simulados como si fueran reales ni se bloqueará el flujo operativo si falla F4.
 
 #### Decisiones
 
 ##### D-F4-01: Datasets de Open Data Málaga seleccionados
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** necesitamos identificar la zona de la incidencia y activos próximos mediante datos reales, con formatos reutilizables y un alcance asumible para la iteración.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Incorporar solo el histórico GECOR. | Reutiliza el CSV y el código existente. | No identifica límites administrativos ni activos actuales; no sustituye los mocks. |
+| B | Cartografía de barrios/distritos y activos de transporte (paradas EMT y semáforos), con GECOR separado. | Aporta contexto espacial directamente útil y reutiliza el cálculo de proximidad. | Exige adaptar varios formatos y revisar la vigencia de cada fuente. |
+| C | Importar desde el inicio todos los datasets municipales disponibles. | Mayor cobertura potencial. | Aumenta el coste de integración y añade información sin utilidad demostrada. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B. Seleccionar estos recursos oficiales de Open Data Málaga:
+
+| Dataset | Formato de partida | Uso en F4 |
+|---|---|---|
+| [Sistema de Información Cartográfica - Barrio](https://datosabiertos.malaga.eu/dataset/sistema-de-informacion-cartografica-barrio) | GeoJSON EPSG:4326 | Identificar el barrio mediante punto en polígono. |
+| [Sistema de Información Cartográfica - Distrito Municipal](https://datosabiertos.malaga.eu/dataset/sistema-de-informacion-cartografica-distrito-municipal) | GeoJSON EPSG:4326 | Identificar el distrito de la incidencia y permitir su filtrado. |
+| [Líneas y horarios bus - Paradas](https://datosabiertos.malaga.eu/es/dataset/lineas-y-horarios-bus-paradas) | CSV | Obtener identificador, nombre y coordenadas de las paradas EMT próximas. |
+| [Semáforos](https://datosabiertos.malaga.eu/es/dataset/semaforos/resource/d37c6784-ebf3-4728-9694-c1e61ebf4cd5) | GeoJSON EPSG:4326 | Localizar los semáforos incluidos en el inventario publicado (recurso de semáforos acústicos), sin presuponer cobertura completa ni estado de funcionamiento. |
+
+- **Consecuencias:** normalizar coordenadas WGS84 (EPSG:4326; longitud/latitud en GeoJSON), conservar identificadores y procedencia, validar geometrías y licencias. No deducir congestión de la existencia de semáforos ni inventar direcciones: `trafficStatus` y `address` podrán quedar no disponibles hasta integrar una fuente fiable. La existencia de los recursos está contrastada en el catálogo, pero falta comprobar sus ficheros, campos efectivos, cobertura y frecuencia real antes de implementar. GECOR mantiene su finalidad histórica (D-F4-06).
 - **Estado:** Propuesta
 
 ##### D-F4-02: Integración con AEMET
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** el adaptador meteorológico actual simula observaciones; el nuevo servicio debe obtener mediciones reales sin depender de una consulta externa por cada incidencia.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Consultar AEMET directamente por cada incidencia. | Implementación inicial sencilla. | Latencia externa, consumo de cuota y acoplamiento a la disponibilidad del proveedor. |
+| B | Extraer observaciones periódicamente y persistirlas por estación y fecha. | Reutiliza datos entre incidencias, permite controlar antigüedad y fallos. | Requiere planificador, normalización y selección de estación. |
+| C | Utilizar únicamente predicciones municipales. | Útil para previsiones. | Una predicción no demuestra las condiciones observadas cuando ocurrió una incidencia. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B. Usar [AEMET OpenData](https://opendata.aemet.es/) y su [API REST](https://opendata.aemet.es/dist/), con inventario de estaciones y `GET /api/observacion/convencional/datos/estacion/{idema}`. Obtener la respuesta de metadatos y descargar el recurso indicado en `datos`, validando el origen HTTPS y el formato. Seleccionar la estación válida más cercana de las configuradas para Málaga, conservar su identificador, distancia y fecha de observación; no presentar una medida de estación como medición exacta en la calle. Normalizar temperatura (°C), precipitación (mm, indicando el intervalo de medida), humedad (%) y viento (m/s) cuando estén disponibles y sean válidos. La clave `AEMET_API_KEY` será un secreto de F4, nunca una clave de frontend.
+- **Consecuencias:** se necesita una clave y comprobar estaciones, unidades, frecuencia real y cuotas con respuestas de prueba. Valores ausentes permanecen nulos, nunca cero por defecto; `weatherSummary` se deriva de datos disponibles, sin inventar fenómenos. Guardar instante de observación y de ingesta en UTC y atribuir los datos a AEMET.
 - **Estado:** Propuesta
 
 ##### D-F4-03: Base de datos propia y modelo normalizado
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** el enunciado exige una BD independiente; las observaciones y activos se reutilizan entre incidencias y no deben depender de las entidades JPA del monolito.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | PostgreSQL independiente con JPA, geometrías y consultas espaciales mediante PostGIS. | Reutiliza el motor y conocimientos del equipo; índices espaciales y consultas punto en polígono. | Añade una extensión y migraciones propias. |
+| B | PostgreSQL independiente sin extensión espacial; geometrías procesadas en Java. | Menos requisitos de infraestructura. | Más lógica y coste de carga en memoria para polígonos y búsquedas. |
+| C | BD documental independiente con índices geoespaciales. | Facilita conservar formatos variables de origen. | Introduce otro motor y obliga a adaptar las herramientas y el modelo actual. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A, PostgreSQL 16 en contenedor y volumen propios (`context-db`), con PostGIS como extensión candidata a validar, migraciones según D-ARQ-04 y credenciales exclusivas. Separar el modelo canónico de los DTO del monolito:
+
+| Entidad propuesta | Campos principales y restricciones |
+|---|---|
+| `UrbanArea` | `source`, `externalId`, `type` (BARRIO/DISTRITO), `name`, geometría EPSG:4326, fecha de ingesta; clave única por fuente, tipo e identificador. |
+| `UrbanAsset` | `source`, `externalId`, `type`, `name`, coordenadas, metadatos permitidos y fecha de ingesta; clave única por fuente e identificador. |
+| `WeatherStation` | Código AEMET único, nombre, coordenadas y fecha de actualización. |
+| `ExternalObservation` | Estación, métrica, valor, unidad, `observedAt`, `ingestedAt`, calidad si la fuente la facilita; unicidad estación/métrica/instante. |
+| `SourceSyncState` | Fuente, último intento, último éxito, versión o huella del recurso, resultado y número de registros válidos/rechazados. |
+
+- **Consecuencias:** F4 es propietario de los datos externos; no comparte tablas, credenciales ni claves foráneas con el monolito. Se validarán SRID, coordenadas e índices espaciales. La importación repetida no debe duplicar registros. El contexto vinculado a una incidencia es una proyección propia del monolito (D-F4-06); no hace falta replicar `Incident` en F4. Si PostGIS no se aprueba, evaluar B manteniendo el contrato externo.
 - **Estado:** Propuesta
 
 ##### D-F4-04: Planificación de la extracción y frecuencia por fuente
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** las fuentes cambian a ritmos distintos; la actualización debe realizarse automáticamente sin multiplicar peticiones ni sobrescribir datos válidos ante errores.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Un planificador interno con Spring `@Scheduled` y configuración por fuente. | Poco coste operativo en Compose; permite adaptar cada intervalo. | Debe impedir solapamientos y coordinar instancias si escala. |
+| B | Orquestador externo de tareas o contenedor ETL independiente. | Control central de trabajos y escalado independiente. | Más infraestructura para un alcance reducido. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A. Ejecutar una carga inicial en segundo plano si no hay datos y programar la siguiente extracción al finalizar la anterior (`fixedDelay` configurable). Intervalos iniciales propuestos para consultar cambios y vigencias, no garantías de actualización del proveedor:
+
+| Fuente | Intervalo de consulta propuesto | Vigencia operativa desde el último éxito (cartografía/activos) o la observación (AEMET) |
+|---|---|---|
+| Barrios y distritos | Cada 7 días | Hasta 30 días sin comprobar correctamente el recurso. |
+| Paradas EMT y semáforos | Cada 24 horas | Hasta 7 días sin comprobar correctamente el recurso. |
+| Observaciones AEMET | Cada hora | Hasta 3 horas desde la observación; después no se presenta como actual. |
+| Inventario de estaciones | Cada 7 días | Hasta 30 días sin comprobación correcta. |
+
+- **Consecuencias:** intervalos y vigencias se ajustarán con cuotas y pruebas reales. Usar `ETag`/`Last-Modified` cuando existan o huella del fichero, validar antes de publicar y sustituir cada instantánea de inventario en una transacción; si falla, conservar la última válida. Una comprobación correcta sin cambios actualiza la fecha de comprobación, no la fecha de publicación de origen. Las observaciones se insertan/actualizan por clave natural. Los trabajos no se solapan para una misma fuente; si hay varias réplicas, usar exclusión compartida. Registrar intentos y resultados sin secretos. Acordar la retención del histórico meteorológico con el cliente; para el MVP se propone 30 días en F4, sin borrar las instantáneas de incidencias del monolito por ese motivo.
 - **Estado:** Propuesta
 
 ##### D-F4-05: API que el microservicio expone al monolito
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** el monolito necesita obtener datos de F4 en el flujo de enriquecimiento, sin compartir BD ni obligar al navegador a contactar con el nuevo servicio.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | REST interno con una consulta acotada por incidencia y ubicación. | Contrato sencillo, respuesta agregada y compatible con D-ARQ-01. | Requiere límites de espera y tratamiento de respuestas parciales. |
+| B | Publicar eventos con todos los cambios de fuentes para replicarlos en el monolito. | Consultas locales sin espera de red. | Duplica datos externos, complica sincronización y difumina la titularidad. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** A. `GET /internal/context/incidents/{incidentId}?latitude=...&longitude=...&radiusMeters=100` (ruta propuesta), con UUID del monolito, coordenadas válidas y radio acotado. Devuelve `ExternalContextResponse` con `incidentId`, `district`, `neighborhood`, `address`, `weatherSummary`, `trafficStatus`, `capturedAt`, `observations`, `nearbyAssets`, `availability` y estado/fecha por fuente. Consultar polígonos y activos en la BD local de F4, usar el último dato meteorológico válido no posterior a la consulta y limitar activos a los 50 más próximos, con `truncated` si se supera el límite (valores iniciales a validar). No es un listado masivo; otros listados nuevos seguirán D-RA1-01. El UUID correlaciona la petición, no autentica ni implica que F4 consulte la BD de incidencias.
+- **Consecuencias:** validar token técnico de audiencia F4 y permiso de lectura de contexto según D-ARQ-02; propagar `X-Request-ID` (D-RA2-02). F4 no se publica al navegador; el monolito mantiene `GET /api/incidents/{id}/context` y adapta su DTO de forma aditiva. Una consulta válida sin datos devuelve disponibilidad explícita, no `404` de incidencia; `400` para coordenadas/radio inválidos, `401/403` para falta de autorización y `503` si F4 no puede consultar su BD. Definir contrato definitivo en `acuerdo-api.md` tras validar.
 - **Estado:** Propuesta
 
 ##### D-F4-06: Destino de UrbanContext, ExternalObservation, los adaptadores mock y GECOR
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** el monolito mezcla adquisición de datos externos, captura de contexto y consulta histórica. Hay que separar responsabilidades preservando el contexto ya guardado y la experiencia del frontend.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Trasladar todos los modelos y datos, incluido el contexto por incidencia y GECOR, a F4. | Centraliza cualquier información externa. | Obliga a migrar el histórico y hace depender el detalle de incidencias antiguas de F4. |
+| B | Trasladar adquisición y datos canónicos a F4, conservar instantáneas en el monolito y mantener GECOR separado. | Protege la evidencia histórica, mantiene la API existente y reduce migraciones. | Hay una copia acotada del contexto y hay que distinguirla del dato actual. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B. Mantener `UrbanContext` y sus `ExternalObservation` como instantánea local por UUID; F4 mantiene sus propios modelos normalizados, sin importar entidades del monolito. Sustituir `ExternalContextService` y las consultas locales de `UrbanAssetRepository` por un cliente REST y un mapeo de DTO; conservar los mocks solo en tests/desarrollo explícito, nunca como sustituto silencioso en producción. Añadir a la instantánea procedencia, disponibilidad y activos seleccionados en el momento de captura, evitando recalcular el contexto histórico con datos actuales. Etiquetar las capturas antiguas como legado/simulado o procedencia desconocida según lo que pueda verificarse; no presentarlas como datos reales ni eliminarlas. `OpenDataIncidentService`, el CSV GECOR y `GET /api/opendata/incidents` permanecen en el monolito para el mapa histórico durante esta iteración, sin convertir esos expedientes en reportes operativos. Su traslado/paginación se coordina con RA1 si se amplía el volumen.
+- **Consecuencias:** migración aditiva de la instantánea; retirar la carga de activos de ejemplo de producción únicamente después de verificar el cliente real y los datos. No sobrescribir una instantánea histórica con meteorología actual: si falló la captura original, una consulta posterior debe quedar etiquetada como actual y separada de la captura original o no realizarse en el MVP. F3 debe conservar la relación del contexto con la incidencia correspondiente en fusiones y separaciones; no modificar automáticamente contextos históricos.
 - **Estado:** Propuesta
 
 ##### D-F4-07: Comportamiento ante fallos de las fuentes externas
 
-- **Contexto:** [Qué hay que decidir y por qué importa].
+- **Contexto:** AEMET, Open Data y F4 pueden fallar, responder lentamente o contener registros inválidos; ADR-04 exige que el contexto no bloquee el registro de incidencias.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| A | [...] | [...] | [...] |
-| B | [...] | [...] | [...] |
+| A | Fallar el alta si no se puede enriquecer o sustituir con mocks sin indicación. | Menos estados de disponibilidad que gestionar. | Incumple degradación o proporciona información engañosa. |
+| B | Conservar el último conjunto válido con fecha y vigencia, devolver contexto parcial y aislar el fallo del alta. | Permite continuar el flujo operativo y conocer la calidad del contexto. | Requiere estados por fuente, límites y verificación de recuperación. |
 
-- **Propuesta:** [Alternativa elegida y por qué].
-- **Consecuencias:** [Qué implica: cambios, riesgos aceptados].
+- **Propuesta:** B. Para cada fuente, indicar `AVAILABLE`, `STALE` o `UNAVAILABLE`: si falla una actualización, usar el último dato válido dentro de la vigencia de D-F4-04 con aviso `STALE`; si supera la vigencia o nunca hubo datos, no devolver valores como actuales. El estado agregado distingue contexto completo, parcial y no disponible. El cliente REST aplica timeout acotado, circuit breaker y aislamiento según D-RA3-01; los reintentos de ingesta son limitados y con backoff para fallos transitorios (respetar `Retry-After` si se facilita). El monolito confirma la transacción de incidencia antes de intentar el enriquecimiento, y guarda la instantánea en una transacción independiente; un fallo de F4 o de la escritura del contexto no revierte la incidencia. No realizar llamadas remotas dentro de una transacción de alta abierta. Si F4 no responde, conservar la incidencia y mostrar contexto no disponible; no devolver datos ficticios. El contexto de otras fuentes sigue accesible si una sola falla.
+- **Consecuencias:** exponer salud del proceso y readiness de la BD, y métricas de éxito/error de ingesta, antigüedad por fuente, latencia y respuestas degradadas, coordinadas con RA4. Probar timeout, cuota agotada, JSON/CSV inválido, caída de F4/BD y recuperación; acordar tiempos y umbrales con RA3/RA4 antes de implementar. Los fallos de proveedor no retiran el monolito ni F4 si este puede servir sus datos persistidos.
 - **Estado:** Propuesta
 
 #### Cambios en la API y en los datos
 
-[Endpoints, DTOs, permisos y entidades nuevas o modificadas].
+| Método y ruta | Servicio | DTO / cambio | Permisos |
+|---|---|---|---|
+| `GET /internal/context/incidents/{incidentId}` | F4 | `ExternalContextResponse`; parámetros de ubicación y radio, fuentes, observaciones y activos acotados. | Identidad técnica del monolito, permiso de lectura de contexto. |
+| `GET /api/incidents/{id}/context` | Monolito | Mantener `UrbanContextResponse` y añadir procedencia, fechas, disponibilidad por fuente y `truncated`. No cambiar campos existentes sin coordinar frontend. | Mantener política actual de lectura y revisar exposición de datos con D-ARQ-02/ADR-12. |
+| `GET /api/opendata/incidents` | Monolito | Sin cambio funcional en F4; histórico GECOR separado. | Público, según contrato vigente. |
+
+Los DTO externos no contienen objetos JPA, credenciales ni datos del ciudadano. F4 añade las tablas de D-F4-03 y su propia configuración de conexión; el monolito conserva la instantánea con el UUID original, sin FK entre servicios. El contrato de error y correlación sigue ADR-06 y RA2. `UrbanContextPanel` mostrará explícitamente cuándo un campo no está disponible o procede de una captura antigua.
+
+**Verificación propuesta:** pruebas unitarias de parsers CSV/GeoJSON/JSON y selección espacial (incluidos puntos en límites y fuera de Málaga); pruebas de integración con BD aislada y fixtures de proveedores, segunda ingesta sin duplicados, actualización parcial fallida sin destruir datos válidos y vencimiento de caché; prueba del contrato REST y de autorización técnica; prueba de Compose parando F4 y su BD y comprobando que el alta de una incidencia sigue siendo correcta y no muestra contexto ficticio. Verificar `X-Request-ID`, métricas de antigüedad y latencia conforme a RA2/RA4. Las pruebas todavía no se han ejecutado: forman parte de la implementación posterior a la validación.
 
 #### Cuestiones abiertas
 
-- [Pregunta pendiente de decidir o de validar con el cliente].
+- Confirmar con el cliente si basta con barrios/distritos, paradas EMT, semáforos y meteorología o se requiere callejero/tráfico real adicional; validar cobertura y licencia específica de cada recurso.
+- Obtener la clave AEMET y comprobar estaciones, unidades, cuotas y respuestas reales; validar intervalos y vigencia de D-F4-04.
+- Acordar motor/extensión espacial y migraciones con arquitectura, retención de observaciones y el contrato de autorización técnica y errores con RA2/RA3.
+- Confirmar el tratamiento de instantáneas antiguas, fusiones/separaciones F3 y la permanencia del mapa GECOR en el monolito durante esta iteración.
 
 ### 6.6. Microservicio de auditoría y rol AUDITOR (F5)
 
@@ -1203,7 +1245,7 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 | Método y ruta o evento | Servicio | Cambio | DTOs | Permisos | ¿Compatible? |
 |---|---|---|---|---|---|
 | Todas las respuestas HTTP: `X-Request-ID` | Monolito, F4 y F5 | Modificado: incluir cabecera también en 2xx; en errores, conservar `ApiError.requestId` con el mismo valor | Header HTTP; `ApiError` sin cambio de forma | Sin cambio | Sí, cabecera aditiva |
-| API de contexto por incidencia (ruta pendiente de #84) | Microservicio de contexto (F4) | Nuevo; consulta acotada, cualquier colección masiva se pagina | DTO de contexto pendiente de F4 | Token/permiso según D-ARQ-02 y F4 | Sí, ruta nueva |
+| API de contexto por incidencia `GET /internal/context/incidents/{incidentId}` | Microservicio de contexto (F4) | Nuevo; consulta acotada, cualquier colección masiva se pagina | `ExternalContextResponse` | Token/permiso según D-ARQ-02 y F4 | Sí, ruta nueva |
 | `GET /api/opendata/incidents`, `GET /api/incidents/{id}/assignments`, `GET /api/incidents/{id}/attachments`, `GET /api/notifications/user/{userId}` | Monolito actual; propiedad final de GECOR por coordinar con F4 | Pendiente de confirmar volumen; si es lectura masiva, aceptar `page`, `size`, `sort` y devolver página Spring | DTO actual dentro de `Page<T>` | Vigentes | No si se cambia la colección completa por página |
 | Cabecera/campo de evento `X-Request-ID` / `correlationId` | Monolito (publica), F4/F5 (consumen) | Nuevo: propagar correlación; no cambia el UUID de incidencia ni `eventId` | Sobre de evento acordado con F5 | Interno, vía mecanismo de D-ARQ-01 | Sí para consumidores nuevos |
 | `GET /api/audit/incidents/{incidentId}/history` | Auditoría | Nuevo | `AuditEventResponse` en la página común de D-RA1-01 | `AUDITOR`, `ADMIN` | Sí |
@@ -1276,6 +1318,8 @@ Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C
 
 **Imágenes (F2):** las credenciales de Cloudinary permanecen en backend. La entrega pública o privada, retención, región de tratamiento y manejo de caras/matrículas se validarán con el cliente antes de habilitar el proveedor. No se registran URLs firmadas ni datos personales en logs.
 
+**Contexto externo (F4):** conservar fuente, identificador del recurso, fecha y licencia de cada conjunto; atribuir Open Data Málaga al Ayuntamiento y los datos meteorológicos a AEMET según sus condiciones de reutilización. Verificar cada licencia antes de publicar derivados; para GECOR se mantiene la atribución CC BY 4.0 documentada en `acuerdo-api.md`. F4 no recibe nombres, emails, imágenes ni texto de los reportes; recibe solo el UUID y las coordenadas necesarias para consultar contexto. Las coordenadas y el UUID pueden vincularse a una persona en el monolito, por lo que no se registran en logs de acceso ni se envían a proveedores; F4 descarga conjuntos y observaciones de estación independientemente de las incidencias. La clave AEMET permanece en secretos de backend, sin incluirla en URLs registradas o mensajes de error. Validar retención de observaciones e instantáneas, así como qué información de ubicación puede mostrarse públicamente, con el cliente antes de desplegar.
+
 **Auditoría (F5):** los eventos solo identifican al actor por su UUID y su rol; no llevan nombre, email, IP ni contraseñas. El registro de auditoría describe la actividad de personas identificables (personal municipal y ciudadanía), así que solo lo consultan `AUDITOR` y `ADMIN`, y `GET /api/incidents/{id}/status-changes` sigue sin mostrar el actor. El plazo de retención y una posible anonimización posterior están pendientes de decidir con el cliente (D-F5-03).
 
 ### 7.7. Operación, observabilidad y despliegue
@@ -1302,13 +1346,13 @@ La configuración de Cloudinary se inyecta como secreto del backend por entorno 
 | D-F3-03 | Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias | F3 | Propuesta | Sí |
 | D-F3-04 | Trazabilidad, notificaciones y eventos de auditoría | F3 | Propuesta | No |
 | D-F3-05 | Migración de las incidencias existentes | F3 | Propuesta | No |
-| D-F4-01 | Datasets de Open Data Málaga seleccionados | F4 | Propuesta | [Sí / No] |
-| D-F4-02 | Integración con AEMET | F4 | Propuesta | [Sí / No] |
-| D-F4-03 | Base de datos propia y modelo normalizado | F4 | Propuesta | [Sí / No] |
-| D-F4-04 | Planificación de la extracción y frecuencia por fuente | F4 | Propuesta | [Sí / No] |
-| D-F4-05 | API que el microservicio expone al monolito | F4 | Propuesta | [Sí / No] |
-| D-F4-06 | Destino de UrbanContext, ExternalObservation, los adaptadores mock y GECOR | F4 | Propuesta | [Sí / No] |
-| D-F4-07 | Comportamiento ante fallos de las fuentes externas | F4 | Propuesta | [Sí / No] |
+| D-F4-01 | Datasets de Open Data Málaga seleccionados | F4 | Propuesta | Sí |
+| D-F4-02 | Integración con AEMET | F4 | Propuesta | Sí |
+| D-F4-03 | Base de datos propia y modelo normalizado | F4 | Propuesta | Sí |
+| D-F4-04 | Planificación de la extracción y frecuencia por fuente | F4 | Propuesta | No (intervalos configurables; política recogida en D-F4-02/07) |
+| D-F4-05 | API que el microservicio expone al monolito | F4 | Propuesta | Sí |
+| D-F4-06 | Destino de UrbanContext, ExternalObservation, los adaptadores mock y GECOR | F4 | Propuesta | Sí |
+| D-F4-07 | Comportamiento ante fallos de las fuentes externas | F4 | Propuesta | Sí (complementa ADR-04) |
 | D-F5-01 | Catálogo y esquema de los eventos de auditoría | F5 | Propuesta | Sí |
 | D-F5-02 | Envío de eventos sin pérdidas | F5 | Propuesta | Sí |
 | D-F5-03 | Base de datos de solo inserción | F5 | Propuesta | Sí |
@@ -1354,6 +1398,16 @@ D-RA4-01/02 amplían ADR-13 y no requieren número nuevo mientras no cambie su d
 2. Preparar fundamentos por servicio: bases y migraciones aisladas, configuración de Compose/DNS, emisión y validación de tokens, rutas de entrada y propagación de `X-Request-ID`.
 3. Integrar APIs/eventos con el contrato acordado; paginar lecturas masivas y aplicar políticas de degradación/outbox sin convertir dependencias opcionales en requisito del registro de incidencias.
 4. Verificar límites de página, propagación de UUID/correlación y recuperación ante fallos inyectados de DB, F4, broker, F5 y proveedores; acordar métricas y alertas con RA4 sin inventar SLOs.
+
+**Contexto externo (F4):**
+
+1. Validar datasets, formatos, licencias, estaciones y clave AEMET; acordar motor espacial, contrato REST y vigencias (D-F4-01 a D-F4-05).
+2. Crear el microservicio y su PostgreSQL independiente, migraciones, adaptadores y normalización; demostrar importación inicial y repetida sin duplicados con fixtures (D-F4-03).
+3. Implementar planificación por fuente, validación previa a la publicación y estados de sincronización, con pruebas de actualización y recuperación (D-F4-04 y D-F4-07).
+4. Exponer API interna con autenticación técnica y correlación; integrar el cliente del monolito y la instantánea de contexto, preservando el histórico GECOR y etiquetando el legado (D-F4-05/06).
+5. Adaptar el panel de contexto existente; probar caída de fuentes, microservicio y BD, verificar alta de incidencias sin contexto, recuperación y métricas de vigencia/latencia (D-F4-07).
+
+**Dependencias de F4:** D-ARQ-01 (REST), D-ARQ-02 (identidad técnica), D-ARQ-04 (migraciones), D-RA1-01 (lecturas masivas), D-RA2-01/02 (UUID y correlación), D-RA3-01/02 (resiliencia y salud), D-RA4-01/02 (instrumentación y pruebas) y F3 (conservación de instantáneas en fusiones/separaciones).
 
 **Auditoría (F5):**
 
