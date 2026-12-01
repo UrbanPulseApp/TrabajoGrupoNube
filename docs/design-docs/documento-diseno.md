@@ -2,13 +2,13 @@
 
 | Metadato | Valor |
 |---|---|
-| Estado | Borrador: versión preliminar para la revisión del cliente |
-| Versión | 0.1 (entrega preliminar del 2026-11-30) |
+| Estado | Aprobado por el cliente |
+| Versión | 1.0 (versión 0.1 entregada el 2026-11-30 y aprobada sin cambios el 2026-12-01) |
 | Autoría | Equipo UrbanPulse (ver responsables por sección) |
-| Fecha de creación / última revisión | 2026-11-26 / 2026-11-30 |
+| Fecha de creación / última revisión | 2026-11-26 / 2026-12-01 |
 | Iteración | 2: evolución a monolito más microservicios |
 | Revisores | @GregorioMerchan y @JavierSantiburcio (Reviewers del repositorio); cliente: profesor de la asignatura |
-| Aprobación del cliente | Pendiente (ver [acta](validacion-cliente.md)) |
+| Aprobación del cliente | Aprobado el 2026-12-01 (ver [acta](validacion-cliente.md)) |
 | Enlaces | Épica [#80](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/80), [C4](../diagrama-C4/), [acuerdo-api](../api/acuerdo-api.md), [ADRs](../adr/) |
 
 ## Responsables por sección
@@ -47,7 +47,7 @@ UrbanPulse es hoy un monolito modular (Spring Boot, PostgreSQL y React) en el qu
   - Guardar ficheros en el disco del servidor impide tener varias instancias del backend y complica el despliegue en la nube.
   - Operadores y técnicos no tienen indicadores ni filtros de trabajo, y algunas lecturas masivas no están paginadas.
   - Solo hay identificador de petición (`X-Request-ID`) en las respuestas de error, así que no se puede seguir una petición entre componentes.
-- **Motivación:** El enunciado de la iteración 2 pide cinco funcionalidades (F1 a F5) y cuatro requisitos adicionales (RA1 a RA4), y exige que las propuestas se recojan en un documento de diseño validado por el cliente antes de refactorizar. Esta versión 0.1 se entrega como versión preliminar para revisarla en la sesión de laboratorio.
+- **Motivación:** El enunciado de la iteración 2 pide cinco funcionalidades (F1 a F5) y cuatro requisitos adicionales (RA1 a RA4), y exige que las propuestas se recojan en un documento de diseño validado por el cliente antes de refactorizar. La versión 0.1 se entregó como versión preliminar el 2026-11-30 y el cliente la aprobó sin cambios en la sesión de laboratorio del 2026-12-01 ([acta](validacion-cliente.md)).
 - **Documentos relacionados:** [ADR-01 a ADR-14](../adr/), [acuerdo-api.md](../api/acuerdo-api.md), [resultados-k6.md](../resultados-k6.md), épica [#80](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/80) e issues de área [#83](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/83) a [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86).
 
 ## 3. Objetivos, no objetivos y alcance
@@ -165,7 +165,7 @@ Mantener el monolito como núcleo del dominio y añadir F4/F5 como servicios con
 
 - **Propuesta:** C. El monolito consulta el contexto de F4 por REST síncrona; para auditoría, publica cambios mediante outbox transaccional y pub/sub durable, con entrega al menos una vez y deduplicación por `eventId`, como propone F5. RabbitMQ es una candidata de F5, no una selección cerrada; confirmar broker, topología y contrato de F4 con los responsables antes de implementar.
 - **Consecuencias:** los eventos pueden llegar con retraso o repetidos y los consumidores deben ser idempotentes. Si el broker no está disponible, el outbox debe conservar los eventos sin bloquear la transacción de negocio. El contrato de eventos y su versionado se acuerdan con F5; no se garantiza consistencia inmediata en la vista de auditoría.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-ARQ-02: Autenticación entre servicios y de los usuarios en los microservicios
 
@@ -180,7 +180,7 @@ Mantener el monolito como núcleo del dominio y añadir F4/F5 como servicios con
 
 - **Propuesta:** B, usando JWT como formato candidato coherente con la propuesta de F5 de emitir desde el monolito un token de acceso para los servicios. Mantener la sesión/cookie actual para el frontend del monolito; no compartir sesiones. El token de usuario debe transportar solo identidad y roles necesarios (`AUDITOR`/`ADMIN` en F5), y el de servicio una identidad técnica y permisos mínimos. Algoritmo, expiración y mecanismo de rotación quedan pendientes de validación.
 - **Consecuencias:** F4/F5 necesitan validación local de tokens y autorización explícita en cada endpoint. La emisión y custodia de claves, TLS, expiración y tratamiento de revocación deben acordarse antes de exponer APIs; UUID no equivale a autorización. Evitar almacenar tokens de usuario persistentes en el navegador.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-ARQ-03: Acceso del frontend a los servicios (API Gateway)
 
@@ -194,7 +194,7 @@ Mantener el monolito como núcleo del dominio y añadir F4/F5 como servicios con
 
 - **Propuesta:** B, con proxy de entrada mínimo y sin lógica de negocio. La SPA usa rutas del mismo origen para monolito y F5; el servicio sigue validando token y permisos. La tecnología, rutas concretas y si el proxy se despliega localmente o en infraestructura quedan pendientes de validar; no se presupone que hoy exista un API Gateway.
 - **Consecuencias:** habrá que configurar en despliegue el enrutamiento y TLS, y acordar las rutas públicas con F5. El proxy no reemplaza autenticación ni autorización de cada servicio. Evitar dependencias del frontend en nombres DNS internos de Docker.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-ARQ-04: Base de datos por servicio y gestión del esquema
 
@@ -208,7 +208,7 @@ Mantener el monolito como núcleo del dominio y añadir F4/F5 como servicios con
 
 - **Propuesta:** B para el entorno local: mantener el PostgreSQL actual del monolito y añadir contenedores PostgreSQL independientes para F4 y F5, con persistencia y credenciales propias. Cada servicio gestiona sus migraciones versionadas y solo accede a su base; el monolito conserva la autoridad sobre incidencias y F4/F5 guardan sus datos y referencias `incidentId`, sin FK entre bases. La topología de producción queda por validar con el equipo.
 - **Consecuencias:** cada servicio obtiene aislamiento operativo y control sobre su esquema, a cambio de más recursos y configuración local. Replicar el aislamiento de tests de ADR-14 por servicio. No implica replicar tablas de negocio ni migrar globalmente el esquema actual.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-ARQ-05: Despliegue local, configuración externa y descubrimiento de servicios
 
@@ -222,7 +222,7 @@ Mantener el monolito como núcleo del dominio y añadir F4/F5 como servicios con
 
 - **Propuesta:** B. Extender Compose solo con los servicios y bases aprobados; usar nombres DNS de servicio para tráfico interno y variables externas para URLs, configuración y credenciales. Incluir health checks según RA3. No incluir secretos reales en el repositorio ni seleccionar aquí un mecanismo de secretos de producción.
 - **Consecuencias:** se actualizan instrucciones de arranque y configuración de cada servicio. Compose DNS resuelve nombres, no sustituye autenticación ni define el descubrimiento para producción; ese entorno permanece fuera de alcance de esta propuesta.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -301,7 +301,7 @@ Patrones y técnicas evaluados:
   - **`TECHNICIAN`:** por defecto, filtro "asignadas a mí" activado; puede quitarlo para ver el resto.
   - `ANALYST`, `AUDITOR` y `CITIZEN` no ven el panel: tienen `/analitica`, el dashboard de auditoría (D-F5-06) y `ExplorePage`, respectivamente.
 - **Consecuencias:** Nueva ruta y entrada de menú para `IS_STAFF` (`AuthContext.jsx`), nuevas reglas en `SecurityConfiguration` y sin roles nuevos. `ExplorePage` y `/analitica` no cambian de propósito.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F1-02: Indicadores y endpoint de agregados
 
@@ -320,7 +320,7 @@ Patrones y técnicas evaluados:
   - **Prioridad:** el enunciado no la pide. Si el cliente la quiere como filtro, se añade `Incident.priority` (`LOW`, `MEDIUM`, `HIGH`), opcional y fijada por el operador al validar. Queda como cuestión abierta.
   - Los tiempos entre estados no se piden a la auditoría (D-F5-06): el panel operativo no debe depender de un servicio restringido y con consistencia eventual.
 - **Consecuencias:** Una clase de filtros y una `Specification` compartidas por `GET /api/incidents`, `GET /api/incidents/map` y `GET /api/dashboard/summary`. Si las consultas de agregados resultan lentas, se valorará una caché corta, siempre a partir de una medición con k6.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F1-03: Carga de muchas incidencias en el mapa
 
@@ -342,7 +342,7 @@ Patrones y técnicas evaluados:
   - Los marcadores se agrupan en el cliente con una librería de agrupación para Leaflet.
   - Se propone a D-RA1-01 considerar este endpoint una lectura acotada (límite y área), no masiva, y por eso no paginada. La lista de trabajo sí va paginada.
 - **Consecuencias:** Cambia el formato de respuesta de `GET /api/incidents/map` (de lista a objeto con `items`), que solo usa nuestro frontend; se documenta por fin en `acuerdo-api.md`. ADR-08 sigue vigente y se amplía.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -390,7 +390,7 @@ Usar Cloudinary para las imágenes nuevas de incidencias, manteniendo en Postgre
 
 - **Propuesta:** A para esta iteración, detrás de una interfaz `ImageStorage` para no propagar SDK ni lógica Cloudinary por el dominio. Mantener los PDF en el proveedor de ficheros existente.
 - **Consecuencias:** Añadir configuración externa (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`), implementación de proveedor y metadatos de referencia. El secreto solo existe en backend. Esta decisión ampliaría ADR-07 una vez aceptada; hay que verificar límites y condiciones de la cuenta elegida antes de desplegar.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F2-02: Flujo de subida, validación, miniaturas y borrado
 
@@ -404,7 +404,7 @@ Usar Cloudinary para las imágenes nuevas de incidencias, manteniendo en Postgre
 
 - **Propuesta:** A: endpoint autenticado que entrega firma de corta duración y parámetros acotados (carpeta UrbanPulse, tipo `image`, formatos permitidos y `public_id` único generado por servidor). La firma no sustituye la autorización ni los límites de tamaño/cantidad. Validar el contenido real, tamaño y dimensiones antes de asociar el activo; no confiar solo en el MIME del navegador. Persistir `asset_id` inmutable, `public_id`, formato, bytes, dimensiones y URL HTTPS; generar miniaturas con transformaciones. La [documentación de Cloudinary](https://cloudinary.com/documentation/client_side_uploading) recomienda generar la firma en servidor para casos sensibles, evitando exponer el API secret.
 - **Consecuencias:** Crear la referencia en BD solo tras confirmar la carga y verificar el activo y su contexto. Si falla la escritura en BD, borrar el activo remoto como compensación. Las eliminaciones remotas fallidas requieren reintento y conciliación para no dejar huérfanos. No sobrescribir activos existentes; la URL no será la identidad primaria. [Cloudinary documenta](https://cloudinary.com/documentation/upload_parameters) `asset_id` como identificador inmutable y `public_id` como referencia de entrega.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F2-03: Migración de los adjuntos actuales y comportamiento ante fallos del proveedor
 
@@ -418,7 +418,7 @@ Usar Cloudinary para las imágenes nuevas de incidencias, manteniendo en Postgre
 
 - **Propuesta:** B. No borrar ni mover en masa los ficheros actuales en esta iteración. Leer registros antiguos desde `filePath` y los nuevos mediante el proveedor; una migración posterior requiere checksum, recuento, verificación de descarga y reversión.
 - **Consecuencias:** Si Cloudinary falla, no se confirma una imagen inexistente: se muestra un error recuperable y el usuario puede reintentar; el reporte/incidencia podrá guardarse sin imagen, conforme a RA3. Las evidencias ya guardadas siguen sirviéndose desde su referencia. Añadir métricas de éxito/error y conciliación periódica de activos huérfanos.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -494,7 +494,7 @@ Patrones evaluados:
   - **`Incident`** pasa a ser la versión normalizada: `title`, `description`, `category` y la ubicación se copian del primer reporte y el operador puede corregirlas al validar. La ubicación no se recalcula como centroide de los reportes, para que el marcador no se desplace con cada reporte. Se añaden `reportCount` y `lastReportedAt` (se actualizan en la misma transacción que el reporte), `mergedIntoIncidentId` (D-F3-03) y `version` (bloqueo optimista).
   - **`Attachment`** gana `reportId`: cada evidencia sigue colgando de la incidencia, pero recuerda de qué reporte viene, para moverla con él si se separa.
 - **Consecuencias:** El alta pasa a ser "crear un reporte"; la incidencia se crea como efecto de ese alta o ya existe. Las consultas de incidencias, el mapa y los totales dejan de contar duplicados sin filtros adicionales. Hay que migrar los datos (D-F3-05) y adaptar `ReportPage`, `IncidentDetailPage` y `acuerdo-api.md`.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F3-02: Criterio y modo de agrupación de reportes
 
@@ -514,7 +514,7 @@ Patrones evaluados:
   - **Sugerencias al operador:** si el reporte crea una incidencia nueva, el backend calcula sus candidatas al consultarlas (no se guardan) y el operador las ve en la incidencia en `REPORTED`. Si descarta una, se guarda el descarte para no volver a sugerirla.
   - **Mismo ciudadano, misma incidencia:** se admite el reporte (puede aportar una foto nueva), pero `reportCount` cuenta personas distintas.
 - **Consecuencias:** `GET /api/incidents/duplicates` (ADR-11) se mantiene como paso de la confirmación del ciudadano y amplía los estados activos. Nuevos endpoints de sugerencias y descartes. El operador tiene una tarea más al validar.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F3-03: Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias
 
@@ -539,7 +539,7 @@ Patrones evaluados:
   - **Separar** (`POST /api/incidents/{id}/split`, `OPERATOR` o `ADMIN`): el operador elige reportes de una incidencia y los mueve a una incidencia nueva (en `REPORTED`, con los datos del primero de ellos) o a otra existente activa (`linkType = SPLIT`). Sus adjuntos se mueven con ellos. La incidencia de origen conserva al menos un reporte. Deshacer una fusión es separar los reportes que llegaron con ella.
   - **Concurrencia:** las dos operaciones modifican varias incidencias en una sola transacción local; es la excepción a "una transacción por agregado", aceptable porque todo vive en la misma base de datos y es una acción poco frecuente de un operador. El bloqueo optimista (`version`) devuelve `409 Conflict` si otra operación cambió alguna de las incidencias, y el operador repite la acción. Si llega un reporte confirmado para una incidencia que acaba de pasar a `MERGED`, se añade a la indicada en `mergedIntoIncidentId`.
 - **Consecuencias:** ADR-05 se amplía con `MERGED` (desde `REPORTED` y `VALIDATED`). Los filtros de estado, el mapa y los totales excluyen `MERGED` por defecto. `GET /api/incidents/{id}` de una incidencia fusionada devuelve `mergedIntoIncidentId` y el frontend redirige a la principal.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F3-04: Trazabilidad, notificaciones y eventos de auditoría
 
@@ -567,7 +567,7 @@ Patrones evaluados:
 
   El actor es el usuario autenticado (UUID y rol); en `ReportSubmitted` es quien reporta. No se envían el texto del reporte ni datos personales.
 - **Consecuencias:** Tabla nueva en el monolito, notificaciones automáticas que hoy no existen y cuatro eventos más en el catálogo de F5. La auditoría puede reconstruir el historial completo de cualquier reporte.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F3-05: Migración de las incidencias existentes
 
@@ -587,7 +587,7 @@ Patrones evaluados:
   - Los datos abiertos históricos de GECOR no se tocan: no son reportes de usuarios de UrbanPulse.
   - Cómo se aplican los cambios de esquema (hoy `ddl-auto=update`) lo decide D-ARQ-04.
 - **Consecuencias:** Los reportes migrados no tienen autor y no generan notificaciones. La migración se puede ejecutar varias veces sin duplicar reportes.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -660,7 +660,7 @@ Extraer la adquisición, normalización y consulta de datos externos a un micros
 | [Semáforos](https://datosabiertos.malaga.eu/es/dataset/semaforos/resource/d37c6784-ebf3-4728-9694-c1e61ebf4cd5) | GeoJSON EPSG:4326 | Localizar los semáforos incluidos en el inventario publicado (recurso de semáforos acústicos), sin presuponer cobertura completa ni estado de funcionamiento. |
 
 - **Consecuencias:** normalizar coordenadas WGS84 (EPSG:4326; longitud/latitud en GeoJSON), conservar identificadores y procedencia, validar geometrías y licencias. No deducir congestión de la existencia de semáforos ni inventar direcciones: `trafficStatus` y `address` podrán quedar no disponibles hasta integrar una fuente fiable. La existencia de los recursos está contrastada en el catálogo, pero falta comprobar sus ficheros, campos efectivos, cobertura y frecuencia real antes de implementar. GECOR mantiene su finalidad histórica (D-F4-06).
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F4-02: Integración con AEMET
 
@@ -675,7 +675,7 @@ Extraer la adquisición, normalización y consulta de datos externos a un micros
 
 - **Propuesta:** B. Usar [AEMET OpenData](https://opendata.aemet.es/) y su [API REST](https://opendata.aemet.es/dist/), con inventario de estaciones y `GET /api/observacion/convencional/datos/estacion/{idema}`. Obtener la respuesta de metadatos y descargar el recurso indicado en `datos`, validando el origen HTTPS y el formato. Seleccionar la estación válida más cercana de las configuradas para Málaga, conservar su identificador, distancia y fecha de observación; no presentar una medida de estación como medición exacta en la calle. Normalizar temperatura (°C), precipitación (mm, indicando el intervalo de medida), humedad (%) y viento (m/s) cuando estén disponibles y sean válidos. La clave `AEMET_API_KEY` será un secreto de F4, nunca una clave de frontend.
 - **Consecuencias:** se necesita una clave y comprobar estaciones, unidades, frecuencia real y cuotas con respuestas de prueba. Valores ausentes permanecen nulos, nunca cero por defecto; `weatherSummary` se deriva de datos disponibles, sin inventar fenómenos. Guardar instante de observación y de ingesta en UTC y atribuir los datos a AEMET.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F4-03: Base de datos propia y modelo normalizado
 
@@ -699,7 +699,7 @@ Extraer la adquisición, normalización y consulta de datos externos a un micros
 | `SourceSyncState` | Fuente, último intento, último éxito, versión o huella del recurso, resultado y número de registros válidos/rechazados. |
 
 - **Consecuencias:** F4 es propietario de los datos externos; no comparte tablas, credenciales ni claves foráneas con el monolito. Se validarán SRID, coordenadas e índices espaciales. La importación repetida no debe duplicar registros. El contexto vinculado a una incidencia es una proyección propia del monolito (D-F4-06); no hace falta replicar `Incident` en F4. Si PostGIS no se aprueba, evaluar B manteniendo el contrato externo.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F4-04: Planificación de la extracción y frecuencia por fuente
 
@@ -721,7 +721,7 @@ Extraer la adquisición, normalización y consulta de datos externos a un micros
 | Inventario de estaciones | Cada 7 días | Hasta 30 días sin comprobación correcta. |
 
 - **Consecuencias:** intervalos y vigencias se ajustarán con cuotas y pruebas reales. Usar `ETag`/`Last-Modified` cuando existan o huella del fichero, validar antes de publicar y sustituir cada instantánea de inventario en una transacción; si falla, conservar la última válida. Una comprobación correcta sin cambios actualiza la fecha de comprobación, no la fecha de publicación de origen. Las observaciones se insertan/actualizan por clave natural. Los trabajos no se solapan para una misma fuente; si hay varias réplicas, usar exclusión compartida. Registrar intentos y resultados sin secretos. Acordar la retención del histórico meteorológico con el cliente; para el MVP se propone 30 días en F4, sin borrar las instantáneas de incidencias del monolito por ese motivo.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F4-05: API que el microservicio expone al monolito
 
@@ -735,7 +735,7 @@ Extraer la adquisición, normalización y consulta de datos externos a un micros
 
 - **Propuesta:** A. `GET /internal/context/incidents/{incidentId}?latitude=...&longitude=...&radiusMeters=100` (ruta propuesta), con UUID del monolito, coordenadas válidas y radio acotado. Devuelve `ExternalContextResponse` con `incidentId`, `district`, `neighborhood`, `address`, `weatherSummary`, `trafficStatus`, `capturedAt`, `observations`, `nearbyAssets`, `availability` y estado/fecha por fuente. Consultar polígonos y activos en la BD local de F4, usar el último dato meteorológico válido no posterior a la consulta y limitar activos a los 50 más próximos, con `truncated` si se supera el límite (valores iniciales a validar). No es un listado masivo; otros listados nuevos seguirán D-RA1-01. El UUID correlaciona la petición, no autentica ni implica que F4 consulte la BD de incidencias.
 - **Consecuencias:** validar token técnico de audiencia F4 y permiso de lectura de contexto según D-ARQ-02; propagar `X-Request-ID` (D-RA2-02). F4 no se publica al navegador; el monolito mantiene `GET /api/incidents/{id}/context` y adapta su DTO de forma aditiva. Una consulta válida sin datos devuelve disponibilidad explícita, no `404` de incidencia; `400` para coordenadas/radio inválidos, `401/403` para falta de autorización y `503` si F4 no puede consultar su BD. Definir contrato definitivo en `acuerdo-api.md` tras validar.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F4-06: Destino de UrbanContext, ExternalObservation, los adaptadores mock y GECOR
 
@@ -749,7 +749,7 @@ Extraer la adquisición, normalización y consulta de datos externos a un micros
 
 - **Propuesta:** B. Mantener `UrbanContext` y sus `ExternalObservation` como instantánea local por UUID; F4 mantiene sus propios modelos normalizados, sin importar entidades del monolito. Sustituir `ExternalContextService` y las consultas locales de `UrbanAssetRepository` por un cliente REST y un mapeo de DTO; conservar los mocks solo en tests/desarrollo explícito, nunca como sustituto silencioso en producción. Añadir a la instantánea procedencia, disponibilidad y activos seleccionados en el momento de captura, evitando recalcular el contexto histórico con datos actuales. Etiquetar las capturas antiguas como legado/simulado o procedencia desconocida según lo que pueda verificarse; no presentarlas como datos reales ni eliminarlas. `OpenDataIncidentService`, el CSV GECOR y `GET /api/opendata/incidents` permanecen en el monolito para el mapa histórico durante esta iteración, sin convertir esos expedientes en reportes operativos. Su traslado/paginación se coordina con RA1 si se amplía el volumen.
 - **Consecuencias:** migración aditiva de la instantánea; retirar la carga de activos de ejemplo de producción únicamente después de verificar el cliente real y los datos. No sobrescribir una instantánea histórica con meteorología actual: si falló la captura original, una consulta posterior debe quedar etiquetada como actual y separada de la captura original o no realizarse en el MVP. F3 debe conservar la relación del contexto con la incidencia correspondiente en fusiones y separaciones; no modificar automáticamente contextos históricos.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F4-07: Comportamiento ante fallos de las fuentes externas
 
@@ -763,7 +763,7 @@ Extraer la adquisición, normalización y consulta de datos externos a un micros
 
 - **Propuesta:** B. Para cada fuente, indicar `AVAILABLE`, `STALE` o `UNAVAILABLE`: si falla una actualización, usar el último dato válido dentro de la vigencia de D-F4-04 con aviso `STALE`; si supera la vigencia o nunca hubo datos, no devolver valores como actuales. El estado agregado distingue contexto completo, parcial y no disponible. El cliente REST aplica timeout acotado, circuit breaker y aislamiento según D-RA3-01; los reintentos de ingesta son limitados y con backoff para fallos transitorios (respetar `Retry-After` si se facilita). El monolito confirma la transacción de incidencia antes de intentar el enriquecimiento, y guarda la instantánea en una transacción independiente; un fallo de F4 o de la escritura del contexto no revierte la incidencia. No realizar llamadas remotas dentro de una transacción de alta abierta. Si F4 no responde, conservar la incidencia y mostrar contexto no disponible; no devolver datos ficticios. El contexto de otras fuentes sigue accesible si una sola falla.
 - **Consecuencias:** exponer salud del proceso y readiness de la BD, y métricas de éxito/error de ingesta, antigüedad por fuente, latencia y respuestas degradadas, coordinadas con RA4. Probar timeout, cuota agotada, JSON/CSV inválido, caída de F4/BD y recuperación; acordar tiempos y umbrales con RA3/RA4 antes de implementar. Los fallos de proveedor no retiran el monolito ni F4 si este puede servir sus datos persistidos.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -884,7 +884,7 @@ Reglas del sobre:
 - Versionado: `schemaVersion` por tipo de evento. Añadir campos no cambia la versión y el consumidor ignora los que no conoce. Un cambio incompatible crea una versión nueva y el consumidor admite las dos durante la transición. El contrato se comprueba con pruebas de contrato dirigidas por el consumidor, para detectar en CI cualquier cambio del monolito que rompa a la auditoría.
 
 - **Consecuencias:** Hay que publicar el evento en cada punto que modifica una incidencia, una asignación, un adjunto o una cuenta, y obtener el actor y su rol del usuario autenticado. El catálogo queda abierto a los eventos de F3.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F5-02: Envío de eventos sin pérdidas
 
@@ -909,7 +909,7 @@ Reglas del sobre:
   - *¿Qué pasa si cae temporalmente el servicio de auditoría?* El monolito sigue cambiando incidencias sin enterarse. Los eventos se acumulan en la cola durable (o en `outbox_events`, si el que cae es el broker) y se entregan cuando la auditoría vuelve, sin perder ninguno. Mientras tanto, el dashboard de auditoría avisa de que no está disponible y el resto de la aplicación funciona con normalidad.
   - *¿Qué hay que hacer para añadir un servicio de estadísticas?* Nada en el monolito ni en la auditoría: el nuevo servicio crea su propia suscripción duradera a los mismos temas y construye su propia vista.
 - **Consecuencias:** El despliegue local incorpora un broker y el monolito, una tabla `outbox_events` y un publicador (D-ARQ-05); los eventos ya publicados se purgan periódicamente. Se acepta la consistencia eventual, porque un registro histórico puede ir unos segundos por detrás. Si hace falta más capacidad, varias instancias de la auditoría consumen de la misma cola (pub/sub combinado con una cola punto a punto que reparte los mensajes entre ellas).
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F5-03: Base de datos de solo inserción
 
@@ -928,7 +928,7 @@ Reglas del sobre:
   - **Protección frente a modificaciones:** el usuario de BD del microservicio solo tiene `INSERT` y `SELECT` sobre `audit_events` (sin `UPDATE` ni `DELETE`) y la API no ofrece operaciones de escritura. Las proyecciones sí admiten `UPDATE`, porque son datos derivados.
   - **Retención:** se conservan los eventos mientras exista la incidencia más el plazo que fije el cliente (cuestión abierta).
 - **Consecuencias:** El microservicio es el único dueño de esta BD (7.3) y ningún otro servicio la consulta. El esquema se gestiona según D-ARQ-04. ADR-03 sigue vigente, ampliado a varias instancias de PostgreSQL.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F5-04: Relación con StatusChange
 
@@ -947,7 +947,7 @@ Reglas del sobre:
   - `GET /api/incidents/{id}/status-changes` sigue siendo público y sin actor, para no exponer quién hizo cada cambio (7.6). No se pagina porque devuelve pocos registros de una sola incidencia; no es una lectura masiva.
   - Historial previo: una tarea única del propio monolito vuelca los `StatusChange` existentes en `outbox_events` como eventos `IncidentStatusChanged` sin actor, para que la auditoría no tenga que leer la BD del monolito (cuestión abierta).
 - **Consecuencias:** ADR-05 sigue vigente y el ADR de auditoría lo cita. El estado de la incidencia queda en dos almacenes con propósitos distintos; la fuente de verdad del estado actual es el monolito.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F5-05: Rol AUDITOR y autorización en el microservicio
 
@@ -966,7 +966,7 @@ Reglas del sobre:
   - En el microservicio, `/api/audit/**` exige `AUDITOR` o `ADMIN`; `/actuator/health` es público y el resto de Actuator queda para `ADMIN`, como en el monolito (ADR-13).
   - Los cambios de rol generan un evento `UserRoleChanged`, así que también queda registrado quién concedió permisos de auditoría a quién.
 - **Consecuencias:** ADR-12 pasa de cinco a seis roles (se sustituye o se complementa, según se acuerde en #83). En la implementación hay que actualizar `Role`, `SecurityConfiguration`, `AuthContext.jsx` y la tabla de permisos de `acuerdo-api.md`.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-F5-06: Dashboard de auditoría
 
@@ -985,7 +985,7 @@ Reglas del sobre:
   - **Paginación:** los listados usan el formato común de D-RA1-01, ordenados por `occurredAt` descendente. Los indicadores se calculan en el microservicio sobre las proyecciones y devuelven agregados, no listas.
   - **Degradación:** si la auditoría no responde, la página muestra un aviso y el resto de la aplicación sigue funcionando (D-RA3-02).
 - **Consecuencias:** El frontend gana una página y un servicio (`AuditService.js`) que llama a la API de auditoría por la ruta que fije D-ARQ-03. La entrada del menú solo se muestra a `AUDITOR` y `ADMIN`.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -1051,7 +1051,7 @@ Inventariar las lecturas potencialmente masivas del monolito y F3/F5; paginar li
 
 - **Propuesta:** A, con `page` (base 0, por defecto 0), `size` (por defecto 20, máximo 100) y orden estable, manteniendo el formato de página vigente. Paginan listados masivos de reportes F3 y eventos/historial de auditoría F5; confirmar los DTOs con sus responsables.
 - **Consecuencias:** se acotan respuestas y se preserva el contrato de `GET /api/incidents`. Clientes de colecciones completas deberán iterar páginas. El mapa de F1 sigue usando bbox y `truncated`; no se pagina `GET /api/incidents/{id}/status-changes` mientras el volumen permanezca pequeño según F5, ni los agregados/contadores.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -1093,7 +1093,7 @@ Conservar el UUID de `Incident` como identificador opaco compartido y separarlo 
 
 - **Propuesta:** A. El monolito asigna el UUID de la incidencia y lo propaga como `incidentId` en APIs/eventos; `eventId` identifica cada evento y `X-Request-ID`/`correlationId` identifica una petición o flujo.
 - **Consecuencias:** no hay FK entre almacenes y se puede correlacionar una incidencia sin copiar su agregado. Conocer un UUID no concede acceso: conservar comprobaciones RBAC, propiedad y alcance en todos los servicios.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-RA2-02: Identificador de correlación en respuestas y logs
 
@@ -1107,7 +1107,7 @@ Conservar el UUID de `Incident` como identificador opaco compartido y separarlo 
 
 - **Propuesta:** B. Aceptar un ID entrante solo si cumple el formato acordado; si falta o no es válido, generar un UUID nuevo. Devolverlo en `X-Request-ID` en todas las respuestas y propagar el mismo valor como `correlationId`; en errores, `ApiError.requestId` coincide con la cabecera.
 - **Consecuencias:** el ID ayuda a soporte sin incluir payloads sensibles en logs. Validar formato/longitud; no usarlo como identidad ni como etiqueta de métrica de alta cardinalidad. Coordinar con RA4 formato de logs y con F5 el campo de evento.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -1147,7 +1147,7 @@ Definir fallos por dependencia para que enriquecimiento y auditoría no sean req
 
 - **Propuesta:** B, coordinada por flujo: una caída de Cloudinary no debe afirmar que el adjunto se guardó; AEMET/Open Data/contexto pueden quedar no disponibles y usar último dato válido solo si F4 implementa caché y muestra su antigüedad; una caída de auditoría/broker no revierte la incidencia y el outbox conserva eventos; una caída de la base principal no debe producir escrituras confirmadas ficticias. Evaluar Resilience4j (timeouts, reintentos, circuit breaker y bulkhead), sin fijar librería ni valores hasta probar.
 - **Consecuencias:** los datos cacheados pueden quedar obsoletos; no reintentar operaciones no idempotentes sin protección contra duplicados. Definir límites y recuperación del outbox con F5. Coordinar métricas/alertas con RA4; no inventar timeouts ni SLOs.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-RA3-02: Health checks, readiness y degradación visible en la interfaz
 
@@ -1161,7 +1161,7 @@ Definir fallos por dependencia para que enriquecimiento y auditoría no sean req
 
 - **Propuesta:** B. Liveness comprueba el proceso, no servicios opcionales. Readiness comprueba dependencias necesarias de cada servicio; F4 no disponible no retira el monolito, y F5 no disponible debe mostrar demora de auditoría sin ocultar el resultado del negocio. La UI indica el fallo por función y distingue ausencia de contexto de respuesta completa.
 - **Consecuencias:** Compose/orquestación requiere probes coherentes y el frontend debe mostrar degradación sin inventar datos. Acordar criterios, estados HTTP y avisos con F4/F5 y RA4; no fijar umbrales aquí.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -1202,7 +1202,7 @@ Conservar la pila de ADR-13 y extenderla a cada servicio: métricas HTTP/JVM, co
 
 - **Propuesta:** A para desarrollo, pruebas e integración local. En cada servicio solo health no sensible por defecto; métricas detalladas por rol/canal de gestión. El perfil anónimo `k6` solo local y enlazado a loopback. Logs JSON a stdout para que Docker los recoja.
 - **Consecuencias:** Extender configuración, dashboards y operación; establecer redacción de datos sensibles y límites de cardinalidad. ADR-13 continúa vigente y se amplía, no se sustituye, mientras no cambie el modelo de seguridad. En producción se debe decidir un canal de scraping autenticado/privado.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 ##### D-RA4-02: Atributos de calidad, SLOs y escenarios k6
 
@@ -1216,7 +1216,7 @@ Conservar la pila de ADR-13 y extenderla a cada servicio: métricas HTTP/JVM, co
 
 - **Propuesta:** A. Usar en el entorno local de referencia 500 req/s durante 1 min, p95 < 500 ms, errores HTTP < 1 % y `dropped_iterations == 0`, en tres repeticiones; medir también endpoints de cada servicio y retraso de consumo de auditoría. `resultados-k6.md` sitúa 500 req/s como sostenible y 600 req/s en zona inestable en el equipo documentado. No extrapolar a producción.
 - **Consecuencias:** Añadir escenarios por servicio y un flujo integrado; guardar versiones, hardware, tamaño de BD, configuración, resumen k6 y export del dashboard. Si cambia el entorno, publicar una nueva línea base y no comparar sin contexto.
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 
 #### Cambios en la API y en los datos
 
@@ -1326,42 +1326,42 @@ La configuración de Cloudinary se inyecta como secreto del backend por entorno 
 
 | ID | Decisión | Área | Estado | ¿Requiere ADR? |
 |---|---|---|---|---|
-| D-ARQ-01 | Estilo de comunicación entre servicios | ARQ | Propuesta | Sí |
-| D-ARQ-02 | Autenticación entre servicios y de los usuarios en los microservicios | ARQ | Propuesta | Sí |
-| D-ARQ-03 | Acceso del frontend a los servicios (API Gateway) | ARQ | Propuesta | Sí |
-| D-ARQ-04 | Base de datos por servicio y gestión del esquema | ARQ | Propuesta | Sí |
-| D-ARQ-05 | Despliegue local, configuración externa y descubrimiento de servicios | ARQ | Propuesta | No |
-| D-F1-01 | Alcance del dashboard frente a Explorar y Analítica, y vista por rol | F1 | Propuesta | Sí |
-| D-F1-02 | Indicadores y endpoint de agregados | F1 | Propuesta | No |
-| D-F1-03 | Carga de muchas incidencias en el mapa | F1 | Propuesta | Sí |
-| D-F2-01 | Proveedor externo de imágenes | F2 | Propuesta | Sí (ADR-15 propuesto en #82) |
-| D-F2-02 | Flujo de subida, validación, miniaturas y borrado | F2 | Propuesta | No (detalle de D-F2-01) |
-| D-F2-03 | Migración de los adjuntos actuales y comportamiento ante fallos del proveedor | F2 | Propuesta | No (política de transición/degradación) |
-| D-F3-01 | Modelo de reporte ciudadano frente a incidencia normalizada | F3 | Propuesta | Sí |
-| D-F3-02 | Criterio y modo de agrupación de reportes | F3 | Propuesta | Sí |
-| D-F3-03 | Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias | F3 | Propuesta | Sí |
-| D-F3-04 | Trazabilidad, notificaciones y eventos de auditoría | F3 | Propuesta | No |
-| D-F3-05 | Migración de las incidencias existentes | F3 | Propuesta | No |
-| D-F4-01 | Datasets de Open Data Málaga seleccionados | F4 | Propuesta | Sí |
-| D-F4-02 | Integración con AEMET | F4 | Propuesta | Sí |
-| D-F4-03 | Base de datos propia y modelo normalizado | F4 | Propuesta | Sí |
-| D-F4-04 | Planificación de la extracción y frecuencia por fuente | F4 | Propuesta | No (intervalos configurables; política recogida en D-F4-02/07) |
-| D-F4-05 | API que el microservicio expone al monolito | F4 | Propuesta | Sí |
-| D-F4-06 | Destino de UrbanContext, ExternalObservation, los adaptadores mock y GECOR | F4 | Propuesta | Sí |
-| D-F4-07 | Comportamiento ante fallos de las fuentes externas | F4 | Propuesta | Sí (complementa ADR-04) |
-| D-F5-01 | Catálogo y esquema de los eventos de auditoría | F5 | Propuesta | Sí |
-| D-F5-02 | Envío de eventos sin pérdidas | F5 | Propuesta | Sí |
-| D-F5-03 | Base de datos de solo inserción | F5 | Propuesta | Sí |
-| D-F5-04 | Relación con StatusChange | F5 | Propuesta | No |
-| D-F5-05 | Rol AUDITOR y autorización en el microservicio | F5 | Propuesta | Sí |
-| D-F5-06 | Dashboard de auditoría | F5 | Propuesta | No |
-| D-RA1-01 | Formato común de paginación y endpoints afectados | RA1 | Propuesta | Sí |
-| D-RA2-01 | UUID de la incidencia como clave entre servicios | RA2 | Propuesta | No (ADR-10 vigente) |
-| D-RA2-02 | Identificador de correlación en respuestas y logs | RA2 | Propuesta | Sí |
-| D-RA3-01 | Patrones de resiliencia por componente | RA3 | Propuesta | Sí |
-| D-RA3-02 | Health checks, readiness y degradación visible en la interfaz | RA3 | Propuesta | No |
-| D-RA4-01 | Pila de observabilidad: métricas, logs estructurados y dashboards | RA4 | Propuesta | No (amplía ADR-13 sin sustituirlo) |
-| D-RA4-02 | Atributos de calidad, SLOs y escenarios k6 | RA4 | Propuesta | No (umbrales derivados de `resultados-k6.md`) |
+| D-ARQ-01 | Estilo de comunicación entre servicios | ARQ | Aceptada | Sí |
+| D-ARQ-02 | Autenticación entre servicios y de los usuarios en los microservicios | ARQ | Aceptada | Sí |
+| D-ARQ-03 | Acceso del frontend a los servicios (API Gateway) | ARQ | Aceptada | Sí |
+| D-ARQ-04 | Base de datos por servicio y gestión del esquema | ARQ | Aceptada | Sí |
+| D-ARQ-05 | Despliegue local, configuración externa y descubrimiento de servicios | ARQ | Aceptada | No |
+| D-F1-01 | Alcance del dashboard frente a Explorar y Analítica, y vista por rol | F1 | Aceptada | Sí |
+| D-F1-02 | Indicadores y endpoint de agregados | F1 | Aceptada | No |
+| D-F1-03 | Carga de muchas incidencias en el mapa | F1 | Aceptada | Sí |
+| D-F2-01 | Proveedor externo de imágenes | F2 | Aceptada | Sí (ADR-15 propuesto en #82) |
+| D-F2-02 | Flujo de subida, validación, miniaturas y borrado | F2 | Aceptada | No (detalle de D-F2-01) |
+| D-F2-03 | Migración de los adjuntos actuales y comportamiento ante fallos del proveedor | F2 | Aceptada | No (política de transición/degradación) |
+| D-F3-01 | Modelo de reporte ciudadano frente a incidencia normalizada | F3 | Aceptada | Sí |
+| D-F3-02 | Criterio y modo de agrupación de reportes | F3 | Aceptada | Sí |
+| D-F3-03 | Reportes sobre incidencias resueltas o cerradas; fusionar y separar incidencias | F3 | Aceptada | Sí |
+| D-F3-04 | Trazabilidad, notificaciones y eventos de auditoría | F3 | Aceptada | No |
+| D-F3-05 | Migración de las incidencias existentes | F3 | Aceptada | No |
+| D-F4-01 | Datasets de Open Data Málaga seleccionados | F4 | Aceptada | Sí |
+| D-F4-02 | Integración con AEMET | F4 | Aceptada | Sí |
+| D-F4-03 | Base de datos propia y modelo normalizado | F4 | Aceptada | Sí |
+| D-F4-04 | Planificación de la extracción y frecuencia por fuente | F4 | Aceptada | No (intervalos configurables; política recogida en D-F4-02/07) |
+| D-F4-05 | API que el microservicio expone al monolito | F4 | Aceptada | Sí |
+| D-F4-06 | Destino de UrbanContext, ExternalObservation, los adaptadores mock y GECOR | F4 | Aceptada | Sí |
+| D-F4-07 | Comportamiento ante fallos de las fuentes externas | F4 | Aceptada | Sí (complementa ADR-04) |
+| D-F5-01 | Catálogo y esquema de los eventos de auditoría | F5 | Aceptada | Sí |
+| D-F5-02 | Envío de eventos sin pérdidas | F5 | Aceptada | Sí |
+| D-F5-03 | Base de datos de solo inserción | F5 | Aceptada | Sí |
+| D-F5-04 | Relación con StatusChange | F5 | Aceptada | No |
+| D-F5-05 | Rol AUDITOR y autorización en el microservicio | F5 | Aceptada | Sí |
+| D-F5-06 | Dashboard de auditoría | F5 | Aceptada | No |
+| D-RA1-01 | Formato común de paginación y endpoints afectados | RA1 | Aceptada | Sí |
+| D-RA2-01 | UUID de la incidencia como clave entre servicios | RA2 | Aceptada | No (ADR-10 vigente) |
+| D-RA2-02 | Identificador de correlación en respuestas y logs | RA2 | Aceptada | Sí |
+| D-RA3-01 | Patrones de resiliencia por componente | RA3 | Aceptada | Sí |
+| D-RA3-02 | Health checks, readiness y degradación visible en la interfaz | RA3 | Aceptada | No |
+| D-RA4-01 | Pila de observabilidad: métricas, logs estructurados y dashboards | RA4 | Aceptada | No (amplía ADR-13 sin sustituirlo) |
+| D-RA4-02 | Atributos de calidad, SLOs y escenarios k6 | RA4 | Aceptada | No (umbrales derivados de `resultados-k6.md`) |
 
 ### 8.1. Decisiones arquitectónicas derivadas
 
@@ -1462,23 +1462,24 @@ Recoge los riesgos y preguntas de todas las áreas. Cada área mantiene el detal
 | R-7 | Riesgo | La documentación se desalinea del código (ya pasa con las transiciones de estado entre `ia-contexto.md` y el código). | Medio: decisiones sobre información falsa. | Actualizar `acuerdo-api.md`, C4, ADR e `ia-contexto.md` en la misma PR que el cambio (ia-contexto, §1 y §8). Cada responsable. |
 | H-1 | Hipótesis | PostgreSQL basta para el volumen previsto en cada servicio, sin bases de datos especializadas. | Si es falsa, habría que cambiar el almacenamiento. | Medir con k6 tras cada hito (D-RA4-02). @MarioMerZap. |
 | H-F3-1 | Hipótesis | Un radio de 50 m con la misma categoría identifica bien los duplicados. | Si es falsa, demasiadas o muy pocas sugerencias. | Calibrar con los datos históricos de GECOR antes de fijar el valor (D-F3-02). @NachoGarcia15. |
-| Q-1 | Pregunta | ¿Cuánto tiempo se conservan los eventos de auditoría y se anonimizan después? | Diseño de la base de datos de auditoría y privacidad. | Validar con el cliente (D-F5-03). @IvanPDcode. |
-| Q-2 | Pregunta | ¿Debe la auditoría mostrar el nombre y el email de quien hizo cada cambio, o basta con su UUID y su rol? | Datos personales en los eventos (7.6). | Validar con el cliente (D-F5-01). @IvanPDcode. |
-| Q-3 | Pregunta | ¿Se añade un campo de prioridad a la incidencia? | Modelo de datos y filtros del panel. | Validar con el cliente (D-F1-02). @NachoGarcia15. |
-| Q-4 | Pregunta | ¿Se puede fusionar una incidencia ya asignada o en curso? | Reglas de la máquina de estados. | Validar con el cliente (D-F3-03). @NachoGarcia15. |
-| Q-5 | Pregunta | ¿Se importa a la auditoría el historial de `StatusChange` existente, que no tiene usuario? | Completitud del historial de auditoría. | Validar con el cliente (D-F5-04). @IvanPDcode. |
 
 ### 11.1. Problemas resueltos
 
+Las preguntas Q-1 a Q-5 se resolvieron en la validación: el cliente aprobó el documento sin cambios, así que se aplica lo que ya proponía cada decisión.
+
 | ID | Decisión final | Fecha | Dónde se discutió |
 |---|---|---|---|
-| Ninguno | Ninguno todavía; se completa durante la revisión y la validación. | | |
+| Q-1 | Retención de los eventos de auditoría: el cliente no fija plazo ni pide anonimización. En esta iteración los eventos se conservan en la base de datos de solo inserción (D-F5-03). | 2026-12-01 | Validación con el cliente ([acta](validacion-cliente.md)) |
+| Q-2 | La auditoría identifica al actor solo por su UUID y su rol, sin nombre ni email (D-F5-01 y 7.6). | 2026-12-01 | Validación con el cliente ([acta](validacion-cliente.md)) |
+| Q-3 | No se añade campo de prioridad a la incidencia; el panel filtra por número de reportes y antigüedad (D-F1-02). | 2026-12-01 | Validación con el cliente ([acta](validacion-cliente.md)) |
+| Q-4 | Solo se pueden absorber en una fusión incidencias en `REPORTED` o `VALIDATED`; una incidencia asignada o en curso no se fusiona (D-F3-03). | 2026-12-01 | Validación con el cliente ([acta](validacion-cliente.md)) |
+| Q-5 | El historial de `StatusChange` existente se importa a la auditoría como eventos `IncidentStatusChanged` sin actor, mediante una tarea única del monolito (D-F5-04). | 2026-12-01 | Validación con el cliente ([acta](validacion-cliente.md)) |
 
 ## 12. Revisión y resultado
 
 - **Comentarios de revisión:** revisión interna por áreas en las PR del documento (por ejemplo, F5 en la PR [#92](https://github.com/UrbanPulseApp/TrabajoGrupoNube/pull/92), aprobada por @GregorioMerchan). La revisión del cliente se recoge en el [acta](validacion-cliente.md).
-- **Resolución:** pendiente. La versión 0.1 se entrega al cliente como versión preliminar antes de la sesión de laboratorio ([#81](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/81)).
-- **Decisiones registradas:** ninguna todavía; tras la validación se enlazan en 8.1.
+- **Resolución:** aprobado. La versión 0.1 se entregó el 2026-11-30 y el cliente la aprobó sin cambios el 2026-12-01 ([#81](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/81)).
+- **Decisiones registradas:** las 36 decisiones de la sección 8 quedan aceptadas. Las que requieren ADR se escriben en la fase B, con números reservados en [#82](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/82), y se enlazan en 8.1.
 
 ## 13. Glosario
 
@@ -1513,11 +1514,11 @@ Recoge los riesgos y preguntas de todas las áreas. Cada área mantiene el detal
 
 ## Checklist de aprobación
 
-- [ ] Problema y alcance delimitados.
-- [ ] Requisitos y restricciones documentados, sin atribuir al enunciado requisitos que no tiene.
-- [ ] Al menos dos alternativas por decisión, o justificación de por qué no las hay.
-- [ ] Diagramas, datos y contratos coherentes.
-- [ ] Fallos, seguridad y operación considerados en proporción al cambio.
-- [ ] Criterios de aceptación verificables y plan de pruebas reproducible.
-- [ ] Riesgos y cuestiones abiertas explícitos.
-- [ ] Revisión técnica realizada.
+- [x] Problema y alcance delimitados.
+- [x] Requisitos y restricciones documentados, sin atribuir al enunciado requisitos que no tiene.
+- [x] Al menos dos alternativas por decisión, o justificación de por qué no las hay.
+- [x] Diagramas, datos y contratos coherentes.
+- [x] Fallos, seguridad y operación considerados en proporción al cambio.
+- [x] Criterios de aceptación verificables y plan de pruebas reproducible.
+- [x] Riesgos y cuestiones abiertas explícitos.
+- [x] Revisión técnica realizada.
