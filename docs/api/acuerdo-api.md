@@ -107,11 +107,14 @@ Las notas de un `PATCH` se agregan a las notas existentes. Cerrar una asignació
 
 | Método y ruta | Función |
 |---|---|
-| `POST /api/incidents/{id}/attachments` | Sube `multipart/form-data` con campo `file`. Hasta 4 evidencias por incidencia, JPG/PNG/WEBP/PDF, máximo 10 MB cada una. |
-| `GET /api/incidents/{id}/attachments` | Lista metadatos. |
-| `GET /api/incidents/{id}/attachments/{attachmentId}` | Descarga el archivo. |
+| `POST /api/incidents/{id}/attachments/signature` | Emite firma temporal, cloud name, api key, timestamp y public ID ligado a la incidencia; nunca devuelve el API secret. |
+| Cloudinary `POST /v1_1/{cloudName}/image/upload` | El navegador sube directamente la imagen firmada. Solo JPG/PNG/WEBP, máximo 10 MB. |
+| `POST /api/incidents/{id}/attachments/confirm` | Comprueba firma de respuesta, pertenencia y metadatos del activo en Cloudinary antes de crear `Attachment`. |
+| `POST /api/incidents/{id}/attachments` | Conserva la subida local `multipart/form-data` para PDF, hasta 10 MB. |
+| `GET /api/incidents/{id}/attachments` | Lista metadatos; para imágenes Cloudinary incluye URL original, miniatura optimizada y dimensiones verificadas. |
+| `GET /api/incidents/{id}/attachments/{attachmentId}` | Redirige las imágenes a Cloudinary y descarga PDF/adjuntos locales desde el backend. |
 
-Los bytes se guardan fuera de PostgreSQL en `uploads/attachments` por defecto. Configura `ATTACHMENTS_DIRECTORY` con almacenamiento persistente al desplegar.
+Las imágenes nuevas se almacenan en Cloudinary y PostgreSQL conserva su referencia y dimensiones verificadas. Los PDF y registros históricos permanecen fuera de PostgreSQL en `uploads/attachments` por defecto. Configura `ATTACHMENTS_DIRECTORY` con almacenamiento persistente al desplegar. La subida de imágenes requiere las variables de backend `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. La política de acceso, retención y datos personales sigue pendiente de validación; no habilites el proveedor en un despliegue público hasta acordarla (§7.6 del documento de diseño).
 
 
 

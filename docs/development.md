@@ -70,6 +70,8 @@ El servidor quedará disponible en `http://localhost:8080`.
 
 **Administrador inicial:** para crear el primer administrador, configura `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` en las variables de entorno de la configuración de ejecución (p. ej. IntelliJ) antes de iniciar Spring. La contraseña debe tener **al menos 12 caracteres**. Si ambas variables están vacías, no se crea una cuenta administrativa; **no hay credenciales por defecto**.
 
+Para probar la subida de imágenes, copia `.env.example` como `.env` en la raíz del repositorio y rellena `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. Spring Boot importa ese archivo local al iniciar, tanto si el directorio de trabajo es la raíz como si es `backend/`; también puedes definir las variables directamente en la configuración de ejecución de IntelliJ. Sin esas credenciales el backend arranca, pero la firma de subida devuelve 503; las subidas PDF y la lectura de adjuntos locales siguen disponibles. No guardes el API secret en Git ni en el frontend.
+
 * Las cuentas ciudadanas se registran desde `/login`.
 * El administrador crea cuentas de operador, técnico y analista mediante `POST /api/admin/users`.
 
@@ -126,8 +128,8 @@ El flujo (ramas efímeras desde `main`, Conventional Commits y Pull Request con 
 ## 5. Variables de entorno y secretos
 
 * Las credenciales y valores dependientes del entorno **no** se incluyen en el código fuente.
-* Se documentan las variables necesarias en `.env.example`; el `.env` real **nunca** se sube al repositorio.
-* En el backend, la configuración de cada entorno se inyecta por variables de entorno (12-Factor, factor *Config*).
+* Se documentan las variables necesarias en `.env.example`; el `.env` real **nunca** se sube al repositorio. Para el entorno local, copia `.env.example` a `.env` y rellena allí los valores.
+* Spring Boot importa el `.env` local como archivo de propiedades; las variables de entorno del sistema también se pueden usar y tienen prioridad.
 * El administrador inicial se define con `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` (contraseña ≥ 12 caracteres); no se versionan y no hay cuentas predeterminadas.
 
 ---

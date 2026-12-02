@@ -31,9 +31,11 @@
 - **Implicaciones (Implications):** 
   - Requiere implementar clases adaptadoras (`WeatherAdapter`, `TrafficAdapter`) en `com.urbanpulse.external` (Issue #17).
   - El frontend React recibirá una respuesta HTTP 201 Created independientemente del estado de las APIs externas.
+  - Para las imágenes (F2), una caída de Cloudinary impide guardar el adjunto, no la incidencia: el frontend informa del fallo y permite reintentar o continuar sin foto (ADR-15).
 
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-02:* Uso de Spring Boot y API REST en el Backend.
+  - *ADR-15:* Almacenamiento y degradación de imágenes nuevas con Cloudinary.
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF03:** Registrar incidencia.

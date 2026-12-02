@@ -7,8 +7,10 @@
 - **Decisión (Decision):** 
   Almacenar los archivos multimedia binarios en el sistema de archivos local del servidor (o almacenamiento de objetos) y registrar únicamente en la base de datos PostgreSQL los metadatos y la URL/ruta de acceso mediante la entidad relacional `Attachment` (`filename`, `mimeType`, `fileSize`, `filePath`, `createdAt`).
 
+El alcance de esta decisión se mantiene para los adjuntos locales existentes y los documentos PDF. ADR-15 añade Cloudinary para las imágenes nuevas; no migra ni invalida los registros locales.
+
 - **Estado (Status):** 
-  Decidida.
+  Decidida; ampliada por ADR-15. Sigue vigente para adjuntos antiguos y PDF.
 
 - **Grupo (Group):** 
   Datos / Almacenamiento.
@@ -34,6 +36,7 @@
 
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-03:* Persistencia con PostgreSQL en Docker y Mapeo mediante JPA/Hibernate.
+  - *ADR-15:* Imágenes nuevas de incidencias almacenadas en Cloudinary; ADR-07 permanece para ficheros locales existentes y PDF.
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF05:** Evidencias.
@@ -47,4 +50,4 @@
   - **Separación de datos relacionales y binarios:** Mantener las bases relacionales optimizadas para datos estructurados.
 
 - **Notas (Notes):** 
-  Relacionado con los trabajos de desarrollo JPA previstos en la Issue #18.
+  Relacionado con los trabajos de desarrollo JPA previstos en la Issue #18. ADR-15 amplía la decisión para imágenes nuevas sin eliminar ni migrar los adjuntos locales existentes.
