@@ -41,6 +41,25 @@ public class Attachment {
     @Column(nullable = false)
     private String storageLocation;
 
+    // Null provider means LOCAL for rows created before Cloudinary support.
+    @Column(name = "storage_provider", length = 20)
+    private String storageProvider;
+
+    @Column(name = "cloudinary_public_id", length = 255)
+    private String cloudinaryPublicId;
+
+    @Column(name = "cloudinary_asset_id", length = 255)
+    private String cloudinaryAssetId;
+
+    @Column(name = "secure_url", length = 2048)
+    private String secureUrl;
+
+    @Column(name = "image_width")
+    private Integer imageWidth;
+
+    @Column(name = "image_height")
+    private Integer imageHeight;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
@@ -107,6 +126,19 @@ public class Attachment {
     public void setStorageLocation(String storageLocation) {
         this.storageLocation = storageLocation;
     }
+
+    public String getStorageProvider() { return storageProvider; }
+    public void setStorageProvider(String storageProvider) { this.storageProvider = storageProvider; }
+    public String getCloudinaryPublicId() { return cloudinaryPublicId; }
+    public void setCloudinaryPublicId(String cloudinaryPublicId) { this.cloudinaryPublicId = cloudinaryPublicId; }
+    public String getCloudinaryAssetId() { return cloudinaryAssetId; }
+    public void setCloudinaryAssetId(String cloudinaryAssetId) { this.cloudinaryAssetId = cloudinaryAssetId; }
+    public String getSecureUrl() { return secureUrl; }
+    public void setSecureUrl(String secureUrl) { this.secureUrl = secureUrl; }
+    public Integer getImageWidth() { return imageWidth; }
+    public void setImageWidth(Integer imageWidth) { this.imageWidth = imageWidth; }
+    public Integer getImageHeight() { return imageHeight; }
+    public void setImageHeight(Integer imageHeight) { this.imageHeight = imageHeight; }
 
     public LocalDateTime getCreatedAt() {
         return createdAt;

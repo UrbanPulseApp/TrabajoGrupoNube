@@ -103,6 +103,46 @@ export async function getOpenDataIncidents(signal) {
 }
 
 export async function uploadIncidentAttachment(incidentId, file) {
+    if (file.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(file.name)) {
+        const signatureResponse = await apiFetch(`${API_URL}/${incidentId}/attachments/signature`, {
+            method: "POST",
+        });
+        if (!signatureResponse.ok) {
+            throw await responseError(signatureResponse, "No se pudo preparar la subida de la imagen");
+        }
+        const signature = await signatureResponse.json();
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("api_key", signature.apiKey);
+        formData.append("timestamp", String(signature.timestamp));
+        formData.append("public_id", signature.publicId);
+        formData.append("signature", signature.signature);
+
+        const uploadResponse = await fetch(
+            `https://api.cloudinary.com/v1_1/${encodeURIComponent(signature.cloudName)}/image/upload`,
+            { method: "POST", body: formData },
+        );
+        if (!uploadResponse.ok) {
+            const cloudinaryError = await uploadResponse.json().catch(() => null);
+            throw new Error(cloudinaryError?.error?.message || `Cloudinary no pudo guardar ${file.name}`);
+        }
+        const uploaded = await uploadResponse.json();
+        const confirmationResponse = await apiFetch(`${API_URL}/${incidentId}/attachments/confirm`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                filename: file.name,
+                publicId: uploaded.public_id,
+                version: uploaded.version,
+                signature: uploaded.signature,
+            }),
+        });
+        if (!confirmationResponse.ok) {
+            throw await responseError(confirmationResponse, "No se pudo asociar la imagen con la incidencia");
+        }
+        return confirmationResponse.json();
+    }
+
     const formData = new FormData();
     formData.append("file", file);
     const response = await apiFetch(`${API_URL}/${incidentId}/attachments`, {
