@@ -1369,6 +1369,10 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 
 | Decisión | ADR |
 |---|---|
+| [D-F5-01](#d-f5-01-catálogo-y-esquema-de-los-eventos-de-auditoría) | [ADR-34](../adr/ADR-34-catalogo-esquema-eventos-auditoria.md) |
+| [D-F5-02](#d-f5-02-envío-de-eventos-sin-pérdidas) | [ADR-35](../adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md) |
+| [D-F5-03](#d-f5-03-base-de-datos-de-solo-inserción) | [ADR-36](../adr/ADR-36-base-datos-auditoria-solo-insercion.md) |
+| [D-F5-05](#d-f5-05-rol-auditor-y-autorización-en-el-microservicio) | [ADR-37](../adr/ADR-37-rol-auditor-autorizacion-microservicio.md) |
 
 ### 8.2. Reserva propuesta para la issue #82
 

@@ -34,6 +34,8 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-02:* Uso de Spring Boot y API REST en el Backend.
   - *ADR-03:* Persistencia con PostgreSQL en Docker y Mapeo mediante JPA/Hibernate.
+  - *[ADR-34](ADR-34-catalogo-esquema-eventos-auditoria.md):* Catálogo y esquema de los eventos de auditoría (cada transición se publica también como `IncidentStatusChanged`).
+  - *[ADR-35](ADR-35-envio-eventos-sin-perdidas-outbox-broker.md):* Envío de eventos sin pérdidas con tabla de salida y broker (`StatusChange` se mantiene, rellena `actorId` y guarda el evento `IncidentStatusChanged` en la tabla de salida en la misma transacción, D-F5-04).
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF06:** Consulta y seguimiento.
