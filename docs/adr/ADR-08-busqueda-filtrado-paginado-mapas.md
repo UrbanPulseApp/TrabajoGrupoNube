@@ -34,6 +34,8 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-01:* Selección de React para la Interfaz de Usuario Front-end.
   - *ADR-02:* Uso de Spring Boot y API REST en el Backend.
+  - *[ADR-24](ADR-24-carga-incidencias-mapa-area-visible.md):* Carga de muchas incidencias en el mapa por área visible (amplía el tratamiento espacial: el mapa pide solo el área visible con los filtros comunes, avisa del recorte con `totalInBounds` y `truncated` y queda fuera de la paginación común).
+  - *ADR-20 (reservado en #82, en redacción en #100):* Formato común de paginación y endpoints afectados; complementa la paginación de los listados masivos de la iteración 2.
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF07:** Búsqueda y filtrado.
