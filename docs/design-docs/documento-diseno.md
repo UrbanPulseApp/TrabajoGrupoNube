@@ -1369,6 +1369,11 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 
 | Decisión | ADR |
 |---|---|
+| [D-F1-01](#d-f1-01-alcance-del-dashboard-frente-a-explorar-y-analítica-y-vista-por-rol) | [ADR-23](../adr/ADR-23-alcance-dashboard-vista-por-rol.md) |
+| [D-F1-03](#d-f1-03-carga-de-muchas-incidencias-en-el-mapa) | [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) |
+| [D-F3-01](#d-f3-01-modelo-de-reporte-ciudadano-frente-a-incidencia-normalizada) | [ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md) |
+| [D-F3-02](#d-f3-02-criterio-y-modo-de-agrupación-de-reportes) | [ADR-26](../adr/ADR-26-criterio-modo-agrupacion-reportes.md) |
+| [D-F3-03](#d-f3-03-reportes-sobre-incidencias-resueltas-o-cerradas-fusionar-y-separar-incidencias) | [ADR-27](../adr/ADR-27-fusion-separacion-incidencias.md) |
 | [D-F5-01](#d-f5-01-catálogo-y-esquema-de-los-eventos-de-auditoría) | [ADR-34](../adr/ADR-34-catalogo-esquema-eventos-auditoria.md) |
 | [D-F5-02](#d-f5-02-envío-de-eventos-sin-pérdidas) | [ADR-35](../adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md) |
 | [D-F5-03](#d-f5-03-base-de-datos-de-solo-inserción) | [ADR-36](../adr/ADR-36-base-datos-auditoria-solo-insercion.md) |
