@@ -42,6 +42,7 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-05:* Máquina de estados del ciclo de vida de incidencias (estados activos).
   - *ADR-08:* Paginación en servidor y filtros de búsqueda para mapas.
+  - *[ADR-26](ADR-26-criterio-modo-agrupacion-reportes.md):* Criterio y modo de agrupación de reportes (amplía la detección preventiva: incluye `REOPENED`, usa un radio único configurable y la confirmación del ciudadano vincula su reporte a la incidencia elegida).
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF16:** Detección de incidencias duplicadas.
@@ -59,3 +60,4 @@
 
 - **Notas (Notes):** 
   Registrado en la Issue #54.
+  Ampliada por ADR-26 (Issue #101): la detección incluye `REOPENED` y usa un único radio configurable (`REPORT_GROUPING_RADIUS_METERS`, 50 m por defecto) en el backend y en `ReportPage`; los estados y radios de la Decisión se conservan como registro histórico.
