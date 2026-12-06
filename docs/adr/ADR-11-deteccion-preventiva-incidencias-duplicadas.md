@@ -42,7 +42,10 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-05:* Máquina de estados del ciclo de vida de incidencias (estados activos).
   - *ADR-08:* Paginación en servidor y filtros de búsqueda para mapas.
+  - *[ADR-32](ADR-32-destino-contexto-mocks-gecor.md):* Destino del contexto, mocks y GECOR (la consulta de activos cercanos se traslada a F4; no cambia la vigencia de la detección de duplicados del monolito).
+  - *[ADR-30](ADR-30-base-datos-contexto-externo-modelo-normalizado.md):* Base de datos de F4 y PostGIS como extensión candidata; no impone PostGIS al monolito.
   - *[ADR-26](ADR-26-criterio-modo-agrupacion-reportes.md):* Criterio y modo de agrupación de reportes (amplía la detección preventiva: incluye `REOPENED`, usa un radio único configurable y la confirmación del ciudadano vincula su reporte a la incidencia elegida).
+
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF16:** Detección de incidencias duplicadas.
