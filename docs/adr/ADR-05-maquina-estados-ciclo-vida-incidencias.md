@@ -36,6 +36,7 @@
   - *ADR-03:* Persistencia con PostgreSQL en Docker y Mapeo mediante JPA/Hibernate.
   - *[ADR-34](ADR-34-catalogo-esquema-eventos-auditoria.md):* Catálogo y esquema de los eventos de auditoría (cada transición se publica también como `IncidentStatusChanged`).
   - *[ADR-35](ADR-35-envio-eventos-sin-perdidas-outbox-broker.md):* Envío de eventos sin pérdidas con tabla de salida y broker (`StatusChange` se mantiene, rellena `actorId` y guarda el evento `IncidentStatusChanged` en la tabla de salida en la misma transacción, D-F5-04).
+  - *[ADR-27](ADR-27-fusion-separacion-incidencias.md):* Fusionar y separar incidencias (amplía la máquina de estados con el estado terminal `MERGED`, alcanzable desde `REPORTED` y `VALIDATED`; cada paso a `MERGED` registra su `StatusChange`).
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF06:** Consulta y seguimiento.
@@ -51,3 +52,4 @@
 
 - **Notas (Notes):** 
   Discutido y validado de acuerdo con la especificación del modelo de dominio de la Universidad de Málaga.
+  Ampliada por ADR-27 (Issue #101): se añade el estado terminal `MERGED`; la lista de estados del Asunto se conserva como registro histórico.

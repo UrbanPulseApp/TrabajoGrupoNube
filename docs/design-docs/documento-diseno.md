@@ -1369,6 +1369,11 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 
 | Decisión | ADR |
 |---|---|
+| [D-F1-01](#d-f1-01-alcance-del-dashboard-frente-a-explorar-y-analítica-y-vista-por-rol) | [ADR-23](../adr/ADR-23-alcance-dashboard-vista-por-rol.md) |
+| [D-F1-03](#d-f1-03-carga-de-muchas-incidencias-en-el-mapa) | [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) |
+| [D-F3-01](#d-f3-01-modelo-de-reporte-ciudadano-frente-a-incidencia-normalizada) | [ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md) |
+| [D-F3-02](#d-f3-02-criterio-y-modo-de-agrupación-de-reportes) | [ADR-26](../adr/ADR-26-criterio-modo-agrupacion-reportes.md) |
+| [D-F3-03](#d-f3-03-reportes-sobre-incidencias-resueltas-o-cerradas-fusionar-y-separar-incidencias) | [ADR-27](../adr/ADR-27-fusion-separacion-incidencias.md) |
 | [D-F4-01](#d-f4-01-datasets-de-open-data-málaga-seleccionados) | [ADR-28](../adr/ADR-28-datasets-open-data-malaga.md) |
 | [D-F4-02](#d-f4-02-integración-con-aemet) | [ADR-29](../adr/ADR-29-integracion-aemet.md) |
 | [D-F4-03](#d-f4-03-base-de-datos-propia-y-modelo-normalizado) | [ADR-30](../adr/ADR-30-base-datos-contexto-externo-modelo-normalizado.md) |
