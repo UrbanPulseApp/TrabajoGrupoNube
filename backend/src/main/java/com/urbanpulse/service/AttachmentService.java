@@ -1,25 +1,22 @@
 package com.urbanpulse.service;
 
 import com.urbanpulse.dto.AttachmentResponse;
-import com.urbanpulse.dto.CloudinaryUploadConfirmationRequest;
-import com.urbanpulse.dto.CloudinaryUploadSignatureResponse;
 import com.urbanpulse.entity.Attachment;
 import com.urbanpulse.exception.ImageStorageUnavailableException;
 import com.urbanpulse.exception.ResourceNotFoundException;
 import com.urbanpulse.repository.AttachmentRepository;
 import com.urbanpulse.repository.IncidentRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -27,10 +24,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class AttachmentService {
-
+    private static final Logger log = LoggerFactory.getLogger(AttachmentService.class);
     private static final long MAX_SIZE = 10L * 1024L * 1024L;
-    private static final long MAX_ATTACHMENTS = 4L;
-    private static final String LOCAL = "LOCAL";
     private static final String CLOUDINARY = "CLOUDINARY";
     private static final Set<String> ALLOWED_TYPES = Set.of(
             "image/jpeg", "image/png", "image/webp", "application/pdf");
@@ -38,24 +33,25 @@ public class AttachmentService {
     private final AttachmentRepository attachmentRepository;
     private final IncidentRepository incidentRepository;
     private final ObjectProvider<ImageStorage> imageStorageProvider;
+    private final AttachmentUploadReservationService reservationService;
+    private final AttachmentPersistenceService persistenceService;
     private final Path storageDirectory;
 
     public AttachmentService(AttachmentRepository attachmentRepository,
                              IncidentRepository incidentRepository,
                              ObjectProvider<ImageStorage> imageStorageProvider,
+                             AttachmentUploadReservationService reservationService,
+                             AttachmentPersistenceService persistenceService,
                              @Value("${urbanpulse.attachments.directory:uploads/attachments}") String directory) {
         this.attachmentRepository = attachmentRepository;
         this.incidentRepository = incidentRepository;
         this.imageStorageProvider = imageStorageProvider;
+        this.reservationService = reservationService;
+        this.persistenceService = persistenceService;
         this.storageDirectory = Paths.get(directory).toAbsolutePath().normalize();
     }
 
-    @Transactional
     public AttachmentResponse upload(UUID incidentId, MultipartFile file) {
-        ensureIncidentExists(incidentId);
-        if (attachmentRepository.countByIncidentId(incidentId) >= MAX_ATTACHMENTS) {
-            throw new IllegalArgumentException("Una incidencia admite como máximo 4 evidencias");
-        }
         if (file == null || file.isEmpty()) throw new IllegalArgumentException("Selecciona un archivo no vacío");
         if (file.getSize() > MAX_SIZE) throw new IllegalArgumentException("El archivo supera el máximo de 10 MB");
 
@@ -65,6 +61,9 @@ public class AttachmentService {
         } catch (IOException ex) {
             throw new IllegalStateException("No se pudo leer el archivo", ex);
         }
+        if (content.length == 0) throw new IllegalArgumentException("Selecciona un archivo no vacío");
+        if (content.length > MAX_SIZE) throw new IllegalArgumentException("El archivo supera el máximo de 10 MB");
+
         String detectedType = detectContentType(content);
         String declaredType = file.getContentType();
         if (detectedType == null || !ALLOWED_TYPES.contains(detectedType)
@@ -72,69 +71,39 @@ public class AttachmentService {
             throw new IllegalArgumentException("Tipo de archivo no permitido o contenido no válido. Usa JPG, PNG, WEBP o PDF");
         }
 
-        String originalName = Paths.get(StringUtils.cleanPath(file.getOriginalFilename() == null
-                ? "evidencia" : file.getOriginalFilename())).getFileName().toString();
-        if (!StringUtils.hasText(originalName) || originalName.contains("..") || originalName.length() > 255) {
-            throw new IllegalArgumentException("Nombre de archivo no válido");
+        String filename = cleanFilename(file.getOriginalFilename());
+        if ("application/pdf".equals(detectedType)) {
+            return persistenceService.savePdf(incidentId, filename, content);
         }
-
-        if (detectedType.startsWith("image/")) {
-            throw new IllegalArgumentException("Las imágenes se suben directamente a Cloudinary; vuelve a intentarlo desde la aplicación.");
-        }
-        return savePdfLocally(incidentId, originalName, detectedType, content);
+        return uploadImage(incidentId, filename, content);
     }
 
-    public CloudinaryUploadSignatureResponse createImageUploadSignature(UUID incidentId) {
-        ensureIncidentExists(incidentId);
-        ensureAttachmentCapacity(incidentId);
-        return getImageStorage().createUploadSignature(incidentId);
-    }
-
-    @Transactional
-    public AttachmentResponse confirmImageUpload(UUID incidentId, CloudinaryUploadConfirmationRequest request) {
-        ensureIncidentExists(incidentId);
-        String filename = cleanFilename(request.getFilename());
+    private AttachmentResponse uploadImage(UUID incidentId, String filename, byte[] content) {
         ImageStorage imageStorage = getImageStorage();
-        ImageStorage.StoredImage image = imageStorage.verifyUpload(incidentId, request);
+        String publicId = "urbanpulse/incidents/" + incidentId + "/" + UUID.randomUUID();
+        reservationService.reserve(incidentId, publicId);
         try {
-            ensureAttachmentCapacity(incidentId);
-        } catch (IllegalArgumentException capacityError) {
-            imageStorage.delete(image.getPublicId());
-            throw capacityError;
-        }
-
-        Attachment attachment = new Attachment();
-        attachment.setIncidentId(incidentId);
-        attachment.setFilename(filename);
-        attachment.setContentType(image.getContentType());
-        attachment.setSize(image.getBytes());
-        attachment.setCreatedAt(LocalDateTime.now());
-        // Keep the non-null legacy column populated for existing database schemas.
-        attachment.setStorageLocation(UUID.randomUUID().toString());
-        attachment.setStorageProvider(CLOUDINARY);
-        attachment.setCloudinaryPublicId(image.getPublicId());
-        attachment.setCloudinaryAssetId(image.getAssetId());
-        attachment.setSecureUrl(image.getSecureUrl());
-        attachment.setImageWidth(image.getWidth());
-        attachment.setImageHeight(image.getHeight());
-
-        try {
-            return toResponse(attachmentRepository.saveAndFlush(attachment));
-        } catch (RuntimeException databaseError) {
-            imageStorage.delete(image.getPublicId());
-            throw databaseError;
+            ImageStorage.StoredImage image = imageStorage.upload(incidentId, publicId, content);
+            return persistenceService.saveCloudinaryImage(incidentId, publicId, filename, image);
+        } catch (RuntimeException uploadOrDatabaseFailure) {
+            try {
+                imageStorage.delete(publicId);
+                reservationService.removeAfterSuccessfulCleanup(publicId);
+            } catch (RuntimeException cleanupFailure) {
+                try {
+                    reservationService.recordCleanupFailure(publicId, cleanupFailure);
+                } catch (RuntimeException persistenceFailure) {
+                    cleanupFailure.addSuppressed(persistenceFailure);
+                }
+                log.warn("Cloudinary cleanup for {} failed; durable reservation retained for retry.", publicId, cleanupFailure);
+            }
+            throw uploadOrDatabaseFailure;
         }
     }
 
-    private void ensureAttachmentCapacity(UUID incidentId) {
-        if (attachmentRepository.countByIncidentId(incidentId) >= MAX_ATTACHMENTS) {
-            throw new IllegalArgumentException("Una incidencia admite como máximo 4 evidencias");
-        }
-    }
-
-    private String cleanFilename(String filename) {
-        String cleaned = Paths.get(StringUtils.cleanPath(filename == null ? "evidencia" : filename))
-                .getFileName().toString();
+    private String cleanFilename(String originalFilename) {
+        String cleaned = Paths.get(StringUtils.cleanPath(originalFilename == null
+                ? "evidencia" : originalFilename)).getFileName().toString();
         if (!StringUtils.hasText(cleaned) || cleaned.contains("..") || cleaned.length() > 255) {
             throw new IllegalArgumentException("Nombre de archivo no válido");
         }
@@ -144,43 +113,20 @@ public class AttachmentService {
     private ImageStorage getImageStorage() {
         ImageStorage storage = imageStorageProvider.getIfAvailable();
         if (storage == null) {
-            throw new ImageStorageUnavailableException("El almacenamiento de imágenes no está configurado. Define CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY y CLOUDINARY_API_SECRET.");
+            throw new ImageStorageUnavailableException(
+                    "El almacenamiento de imágenes no está configurado. Define CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY y CLOUDINARY_API_SECRET.");
         }
         return storage;
     }
 
-    private AttachmentResponse savePdfLocally(UUID incidentId, String filename,
-                                               String contentType, byte[] content) {
-
-        Attachment attachment = new Attachment();
-        attachment.setIncidentId(incidentId);
-        attachment.setFilename(filename);
-        attachment.setContentType(contentType);
-        attachment.setSize((long) content.length);
-        attachment.setStorageLocation(UUID.randomUUID().toString());
-        attachment.setStorageProvider(LOCAL);
-        attachment.setCreatedAt(LocalDateTime.now());
-
-        Path destination = storageDirectory.resolve(attachment.getStorageLocation()).normalize();
-        if (!destination.startsWith(storageDirectory)) throw new IllegalArgumentException("Ruta de archivo no válida");
-        try {
-            Files.createDirectories(storageDirectory);
-            Files.write(destination, content);
-            return toResponse(attachmentRepository.saveAndFlush(attachment));
-        } catch (IOException | RuntimeException ex) {
-            try { Files.deleteIfExists(destination); } catch (IOException ignored) { }
-            throw new IllegalStateException("No se pudo almacenar el archivo", ex);
-        }
-    }
-
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<AttachmentResponse> list(UUID incidentId) {
         ensureIncidentExists(incidentId);
         return attachmentRepository.findByIncidentIdOrderByCreatedAtAsc(incidentId)
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }
 
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Attachment downloadMetadata(UUID incidentId, UUID attachmentId) {
         ensureIncidentExists(incidentId);
         return attachmentRepository.findByIdAndIncidentId(attachmentId, incidentId)
@@ -193,7 +139,7 @@ public class AttachmentService {
         }
         Path path = storageDirectory.resolve(attachment.getStorageLocation()).normalize();
         if (!path.startsWith(storageDirectory)) throw new IllegalStateException("Ruta de archivo no válida");
-        if (!Files.isRegularFile(path)) throw new ResourceNotFoundException("El archivo adjunto ya no está disponible");
+        if (!java.nio.file.Files.isRegularFile(path)) throw new ResourceNotFoundException("El archivo adjunto ya no está disponible");
         return path;
     }
 
@@ -239,5 +185,4 @@ public class AttachmentService {
                 && content[2] == 'D' && content[3] == 'F' && content[4] == '-') return "application/pdf";
         return null;
     }
-
 }

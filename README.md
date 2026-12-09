@@ -38,7 +38,7 @@ La arquitectura parte de un **monolito sencillo** y solo se incorporarán nuevos
 - **Mapa histórico de Málaga**: visualiza incidencias municipales resueltas publicadas por GECOR en Open Data Málaga (conjunto 2026, servido desde un CSV local del backend), con filtros por año, categoría y texto.
 - **Búsqueda, filtros, ordenación y paginación**: por estado, categoría, texto libre y rango de fechas, con paginación en servidor para evitar sobrecargar el cliente.
 - **Detección de duplicados**: identificación de posibles incidencias repetidas por proximidad geográfica y categoría.
-- **Evidencias**: carga directa firmada de imágenes JPG/PNG/WEBP en Cloudinary; PDF y adjuntos históricos permanecen en almacenamiento local. Hasta 10 MB por archivo y 4 evidencias por incidencia.
+- **Evidencias**: el backend valida y reenvía imágenes JPG/PNG/WEBP a Cloudinary; PDF y adjuntos históricos permanecen en almacenamiento local. Límite efectivo de 10 MB y cuatro evidencias, contando cargas pendientes.
 - **Asignaciones**: flujo para asignar y cerrar trabajos municipales a departamentos y técnicos.
 - **Contexto urbano enriquecido**: geocodificación, variables ambientales (clima) y estado del tráfico, con *fallbacks* documentados ante indisponibilidad.
 - **Cuentas y permisos**: registro ciudadano, inicio/cierre de sesión y autorización por rol (`CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`).
@@ -60,7 +60,7 @@ La arquitectura parte de un **monolito sencillo** y solo se incorporarán nuevos
 | **Leaflet + react-leaflet** | Visualización interactiva de incidencias y capas urbanas sobre el mapa. |
 | **Open Data Málaga (GECOR)** | Histórico anual de incidencias resueltas con coordenadas EPSG:4326; se consulta desde el backend y se muestra separado del flujo operativo de UrbanPulse. |
 | **PostgreSQL 16** | Base de datos relacional: persistencia de usuarios, incidencias, asignaciones y adjuntos. |
-| **Cloudinary Java SDK** | Subida firmada y entrega de imágenes; solo sus metadatos se guardan en PostgreSQL. |
+| **Cloudinary Java SDK** | Almacenamiento y entrega de imágenes; el backend aplica límites antes de subir y solo sus metadatos se guardan en PostgreSQL. |
 | **Docker & Docker Compose** | Levanta la infraestructura (PostgreSQL) de forma reproducible en cualquier entorno. |
 | **GitHub Actions** | Integración continua (CI): compila y ejecuta las pruebas en cada Pull Request. |
 

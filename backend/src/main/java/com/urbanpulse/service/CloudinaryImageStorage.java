@@ -2,18 +2,16 @@ package com.urbanpulse.service;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
-import com.urbanpulse.dto.CloudinaryUploadConfirmationRequest;
-import com.urbanpulse.dto.CloudinaryUploadSignatureResponse;
 import com.urbanpulse.exception.ImageStorageUnavailableException;
 import org.springframework.util.StringUtils;
 
 import java.net.URI;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 
+/** Uploads validated image bytes to Cloudinary using server credentials. */
 public class CloudinaryImageStorage implements ImageStorage {
-    private static final long MAX_SIZE = 10L * 1024L * 1024L;
     private final Cloudinary cloudinary;
 
     public CloudinaryImageStorage(Cloudinary cloudinary) {
@@ -21,42 +19,23 @@ public class CloudinaryImageStorage implements ImageStorage {
     }
 
     @Override
-    public CloudinaryUploadSignatureResponse createUploadSignature(UUID incidentId) {
-        long timestamp = System.currentTimeMillis() / 1000L;
-        String publicId = "urbanpulse/incidents/" + incidentId + "/" + UUID.randomUUID();
-        Map<String, Object> params = new HashMap<>();
-        params.put("timestamp", timestamp);
-        params.put("public_id", publicId);
-        String signature = cloudinary.apiSignRequest(params,
-                cloudinary.config.apiSecret, cloudinary.config.signatureVersion);
-
-        CloudinaryUploadSignatureResponse response = new CloudinaryUploadSignatureResponse();
-        response.setCloudName(cloudinary.config.cloudName);
-        response.setApiKey(cloudinary.config.apiKey);
-        response.setTimestamp(timestamp);
-        response.setPublicId(publicId);
-        response.setSignature(signature);
-        return response;
-    }
-
-    @Override
-    public StoredImage verifyUpload(UUID incidentId, CloudinaryUploadConfirmationRequest request) {
-        String publicId = request.getPublicId();
+    public StoredImage upload(UUID incidentId, String publicId, byte[] content) {
         String expectedPrefix = "urbanpulse/incidents/" + incidentId + "/";
-        if (!publicId.startsWith(expectedPrefix)
-                || !isServerGeneratedPublicId(publicId, expectedPrefix)
-                || !cloudinary.verifyApiResponseSignature(publicId,
-                request.getVersion().toString(), request.getSignature())) {
-            throw new IllegalArgumentException("La respuesta de Cloudinary no es válida para esta incidencia.");
+        if (content == null || !publicId.startsWith(expectedPrefix)
+                || !isServerGeneratedPublicId(publicId, expectedPrefix)) {
+            throw new IllegalArgumentException("Identificador de imagen no válido.");
         }
 
         Map<?, ?> asset;
         try {
-            asset = cloudinary.api().resource(publicId,
-                    ObjectUtils.asMap("resource_type", "image", "type", "upload"));
+            asset = cloudinary.uploader().upload(content, ObjectUtils.asMap(
+                    "public_id", publicId,
+                    "overwrite", false,
+                    "resource_type", "image",
+                    "allowed_formats", Arrays.asList("jpg", "jpeg", "png", "webp")));
         } catch (Exception ex) {
             throw new ImageStorageUnavailableException(
-                    "No se pudo verificar la imagen en Cloudinary. Puedes intentarlo de nuevo.", ex);
+                    "No se pudo guardar la imagen en Cloudinary. Puedes intentarlo de nuevo.", ex);
         }
 
         String actualPublicId = value(asset, "public_id");
@@ -66,10 +45,11 @@ public class CloudinaryImageStorage implements ImageStorage {
         int width = (int) number(asset, "width", -1L);
         int height = (int) number(asset, "height", -1L);
         if (!publicId.equals(actualPublicId) || !StringUtils.hasText(contentType)
-                || bytes < 0 || bytes > MAX_SIZE || width <= 0 || height <= 0
+                || bytes < 0 || bytes > 10L * 1024L * 1024L || width <= 0 || height <= 0
                 || !isCloudinarySecureUrl(secureUrl)) {
             delete(publicId);
-            throw new IllegalArgumentException("La imagen debe ser JPG, PNG o WEBP, incluir dimensiones válidas y no superar 10 MB.");
+            throw new IllegalArgumentException(
+                    "La imagen debe ser JPG, PNG o WEBP, incluir dimensiones válidas y no superar 10 MB.");
         }
         return new StoredImage(publicId, value(asset, "asset_id"), secureUrl,
                 contentType, bytes, width, height);
@@ -78,10 +58,15 @@ public class CloudinaryImageStorage implements ImageStorage {
     @Override
     public void delete(String publicId) {
         try {
-            cloudinary.uploader().destroy(publicId,
+            Map<?, ?> result = cloudinary.uploader().destroy(publicId,
                     ObjectUtils.asMap("resource_type", "image", "invalidate", true));
-        } catch (Exception ignored) {
-            // An orphaned asset can be reconciled in Cloudinary's asset inventory.
+            String status = value(result, "result");
+            if (!"ok".equalsIgnoreCase(status) && !"not found".equalsIgnoreCase(status)) {
+                throw new IllegalStateException("Cloudinary devolvió el resultado de borrado: " + status);
+            }
+        } catch (Exception ex) {
+            throw new ImageStorageUnavailableException(
+                    "No se pudo borrar el activo remoto de Cloudinary: " + publicId, ex);
         }
     }
 

@@ -110,8 +110,6 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
                         "/api/incidents/*/attachments", "/api/incidents/*/attachments/*").permitAll()
                 .antMatchers(HttpMethod.GET, "/api/opendata/incidents").permitAll()
                 .antMatchers(HttpMethod.POST, "/api/incidents").hasAnyRole("CITIZEN", "OPERATOR", "ADMIN")
-                .antMatchers(HttpMethod.POST, "/api/incidents/*/attachments/signature",
-                        "/api/incidents/*/attachments/confirm").hasAnyRole("CITIZEN", "OPERATOR", "ADMIN")
                 .antMatchers(HttpMethod.POST, "/api/incidents/*/attachments").hasAnyRole("CITIZEN", "OPERATOR", "ADMIN")
                 .antMatchers(HttpMethod.PATCH, "/api/incidents/*").hasAnyRole("OPERATOR", "ADMIN")
                 .antMatchers(HttpMethod.POST, "/api/incidents/*/assignments").hasAnyRole("OPERATOR", "ADMIN")

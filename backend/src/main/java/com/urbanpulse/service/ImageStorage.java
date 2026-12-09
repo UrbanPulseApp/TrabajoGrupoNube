@@ -1,14 +1,10 @@
 package com.urbanpulse.service;
 
-import com.urbanpulse.dto.CloudinaryUploadConfirmationRequest;
-import com.urbanpulse.dto.CloudinaryUploadSignatureResponse;
-
 import java.util.UUID;
 
 /** Storage boundary for incident images; keeps provider SDK details out of the domain service. */
 public interface ImageStorage {
-    CloudinaryUploadSignatureResponse createUploadSignature(UUID incidentId);
-    StoredImage verifyUpload(UUID incidentId, CloudinaryUploadConfirmationRequest request);
+    StoredImage upload(UUID incidentId, String publicId, byte[] content);
     void delete(String publicId);
 
     final class StoredImage {
