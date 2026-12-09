@@ -121,10 +121,10 @@ Estos SLOs se aplican a pruebas reproducibles de la iteración. No se fija dispo
 | ADR-01 | React para el frontend | F1, F5 | F5: el dashboard de auditoría es una página más de la SPA. F1: el panel (`/panel`) es otra página de la SPA y añade una librería de agrupación de marcadores para Leaflet. | F5: Sigue vigente. F1: Sigue vigente. |
 | ADR-02 | Spring Boot, monolito modular | ARQ | El monolito sigue siendo el núcleo de incidencias; F4 y F5 se proponen como servicios independientes, no como sustitución completa del monolito. | Tras validar, conservar ADR-02 para el núcleo y complementarlo si se aprueban los servicios. |
 | ADR-03 | PostgreSQL en Docker con JPA | ARQ, F4, F5 | F4 y F5 proponen bases propias; F5 propone PostgreSQL en un contenedor separado. La gestión del esquema de cada servicio se decide en D-ARQ-04. | Tras validar, conservar para el monolito y crear decisiones complementarias para motores/esquemas independientes. |
-| ADR-04 | Degradación controlada de fuentes externas | RA3, F2, F4 | Mantener el principio de no bloquear el registro de incidencias por fallos de enriquecimiento; precisar el comportamiento por dependencia en RA3 y F4. | Propuesta: complementar tras validar la estrategia por dependencia; no marcar obsoleto ahora. |
+| ADR-04 | Degradación controlada de fuentes externas | RA3, F2, F4 | Mantener el principio de no bloquear el registro de incidencias por fallos de enriquecimiento; precisar el comportamiento por dependencia en RA3 y F4. | Ampliada por ADR-15 para fallos de Cloudinary; complementada por ADR-33 y coordinada con ADR-22 para resiliencia. |
 | ADR-05 | Máquina de estados y StatusChange | F3, F5 | F5: `StatusChange` se mantiene, rellena `actorId` y publica un evento por transición (D-F5-04). F3: nuevo estado terminal `MERGED` desde `REPORTED` y `VALIDATED` (D-F3-03), y `ia-contexto.md` se alinea con el código y `acuerdo-api.md` (D-F3-05). | F5: Sigue vigente. F3: Sigue vigente, ampliada por el ADR de F3. |
 | ADR-06 | Manejador global de excepciones y ApiError | RA2 | Conservar el formato de errores; añadir correlación uniforme entre respuestas, llamadas internas y logs sin sustituir el DTO de error. | Propuesta: conservar y complementar tras validar RA2. |
-| ADR-07 | Almacenamiento de adjuntos en disco | F2 | F2 propone conservar el acceso a adjuntos antiguos y PDF, y almacenar nuevas imágenes en Cloudinary detrás de `ImageStorage` (D-F2-01/03). | F2: ampliada; ADR-07 sigue para legado/PDF y la parte de imágenes requerirá ADR propio si el cliente lo acepta. |
+| ADR-07 | Almacenamiento de adjuntos en disco | F2 | F2 conserva el acceso a adjuntos antiguos y PDF; las imágenes nuevas se almacenan en Cloudinary detrás de `ImageStorage` (D-F2-01/03). | Ampliada por ADR-15; sigue vigente para legado/PDF. |
 | ADR-08 | Paginación y filtrado para mapas | RA1, F1 | F1: el mapa pide solo el área visible con filtros, avisa si se recorta y agrupa marcadores (D-F1-03); queda fuera de la paginación común por ser una consulta espacial acotada. RA1: aplicar paginación a los listados masivos y a los nuevos listados de F3/F5. | Propuesta: conservar el tratamiento espacial de F1 y complementar con RA1 tras acordar excepciones y formato. |
 | ADR-10 | Identificadores UUID contra IDOR | RA2, F3, F5 | F5: el UUID de la incidencia viaja en los eventos como `incidentId`. F3: `Report` usa UUID y `GET /api/reports/{id}` comprueba que el reporte sea del usuario o que consulte personal municipal. RA2: reutilizar el UUID de `Incident` entre servicios; no sustituye autorización. | Propuesta: ADR-10 sigue vigente; citarlo desde las decisiones nuevas, sin sustituirlo. |
 | ADR-11 | Detección preventiva de duplicados | F3, F4 | F3: la detección preventiva pasa a ser el momento en que el ciudadano se suma a una incidencia existente; incluye `REOPENED` y usa un radio configurable único (D-F3-02). | F3: Sigue vigente; el ADR de F3 la amplía y la cita. |
@@ -372,9 +372,9 @@ Enunciado: "Servicio externo para subir las imágenes de las incidencias (por ej
 
 El backend guarda los adjuntos en el sistema de archivos configurado por `ATTACHMENTS_DIRECTORY` y conserva en PostgreSQL sus metadatos (`filename`, tipo, tamaño, ruta, fecha, incidencia y usuario que lo subió). La descarga pasa por endpoints protegidos. La configuración actual admite imágenes y documentos PDF; el frontend limita la selección a cuatro archivos de hasta 10 MB cada uno. Este diseño sigue ADR-07, pero una carpeta local no se comparte automáticamente entre réplicas y los PDF no son imágenes para una CDN.
 
-#### Cambios propuestos
+#### Implementación
 
-Usar Cloudinary para las imágenes nuevas de incidencias, manteniendo en PostgreSQL los metadatos y referencias del proveedor. No se guardarán credenciales privadas en React ni en el repositorio. Las fotos se asociarán a la incidencia/reporte y se entregarán mediante HTTPS; miniaturas y variantes optimizadas se generarán bajo demanda. Los PDF seguirán en el almacenamiento de ficheros actual hasta que el cliente confirme que también deben migrarse. El acceso público o privado queda pendiente de validación de privacidad (7.6).
+Cloudinary almacena las imágenes nuevas; PostgreSQL conserva metadatos y referencias. El navegador envía la imagen al backend, que valida tamaño y contenido antes de reenviarla a Cloudinary con `allowed_formats` restringido a JPG/PNG/WEBP. Una reserva persistida bajo bloqueo de la incidencia cuenta las cargas pendientes junto con los adjuntos confirmados para no superar cuatro. Las reservas caducadas quedan para conciliación y reintento de borrado remoto. No se guardan credenciales privadas en React ni en el repositorio. Los PDF y adjuntos históricos permanecen en almacenamiento local; no se migran en masa. El acceso público o privado queda pendiente de validación de privacidad (§7.6).
 
 #### Decisiones
 
@@ -394,7 +394,7 @@ Usar Cloudinary para las imágenes nuevas de incidencias, manteniendo en Postgre
 
 ##### D-F2-02: Flujo de subida, validación, miniaturas y borrado
 
-- **Contexto:** Una subida directa evita transportar bytes de imagen por el monolito; sin firma controlada, el cliente podría cargar activos arbitrarios o abusar del servicio. PostgreSQL y el proveedor externo no comparten transacción.
+- **Contexto:** Cloudinary no permite limitar a 10 MB cada carga firmada con un parámetro de la petición. Comprobar el tamaño solo después de cargar deja el objeto temporal en el proveedor. PostgreSQL y el proveedor externo no comparten transacción, y varias cargas simultáneas deben contar para el límite de cuatro evidencias.
 - **Alternativas:**
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
@@ -402,8 +402,8 @@ Usar Cloudinary para las imágenes nuevas de incidencias, manteniendo en Postgre
 | A | Backend emite parámetros de firma de corta duración; navegador sube directamente con petición firmada | Secreto y autorización permanecen en backend; reduce memoria y ancho de banda del monolito | Añade endpoint de firma, verificación posterior y compensación ante fallos |
 | B | Navegador envía el fichero al backend, que valida y lo reenvía a Cloudinary | Un único límite de confianza y validación antes de enviar | Duplica tráfico y carga del backend; el servidor recibe todos los bytes |
 
-- **Propuesta:** A: endpoint autenticado que entrega firma de corta duración y parámetros acotados (carpeta UrbanPulse, tipo `image`, formatos permitidos y `public_id` único generado por servidor). La firma no sustituye la autorización ni los límites de tamaño/cantidad. Validar el contenido real, tamaño y dimensiones antes de asociar el activo; no confiar solo en el MIME del navegador. Persistir `asset_id` inmutable, `public_id`, formato, bytes, dimensiones y URL HTTPS; generar miniaturas con transformaciones. La [documentación de Cloudinary](https://cloudinary.com/documentation/client_side_uploading) recomienda generar la firma en servidor para casos sensibles, evitando exponer el API secret.
-- **Consecuencias:** Crear la referencia en BD solo tras confirmar la carga y verificar el activo y su contexto. Si falla la escritura en BD, borrar el activo remoto como compensación. Las eliminaciones remotas fallidas requieren reintento y conciliación para no dejar huérfanos. No sobrescribir activos existentes; la URL no será la identidad primaria. [Cloudinary documenta](https://cloudinary.com/documentation/upload_parameters) `asset_id` como identificador inmutable y `public_id` como referencia de entrega.
+- **Decisión implementada:** B. El backend recibe el archivo, valida los bytes antes de contactar al proveedor y lo envía a Cloudinary con `allowed_formats` (`jpg`, `jpeg`, `png`, `webp`) y `overwrite=false`. Antes de comenzar reserva un cupo persistente bajo bloqueo de la incidencia; los cupos activos incluyen adjuntos y cargas pendientes. Solo tras validar la respuesta se persisten `asset_id`, `public_id`, formato, bytes, dimensiones y URL HTTPS. La miniatura se genera con transformaciones de Cloudinary.
+- **Consecuencias:** Si falla la escritura local después de una carga remota, se intenta borrarla. Cada carga tiene una reserva con caducidad; si la compensación falla, el activo queda asociado a la reserva y un proceso periódico reintenta borrarlo, registrando intentos y último error. No sobrescribir activos existentes; la URL no será la identidad primaria. El backend recibe el tráfico de las imágenes, lo que aumenta ancho de banda y memoria temporal frente a la carga directa.
 - **Estado:** Aceptada
 
 ##### D-F2-03: Migración de los adjuntos actuales y comportamiento ante fallos del proveedor
@@ -422,11 +422,10 @@ Usar Cloudinary para las imágenes nuevas de incidencias, manteniendo en Postgre
 
 #### Cambios en la API y en los datos
 
-- `POST /api/attachments/upload-signature` (autenticado): devuelve firma y parámetros acotados, nunca el API secret. Valida rol, usuario/incidencia, límite de imágenes y contexto.
-- `POST /api/incidents/{incidentId}/attachments` (autenticado): recibe referencia de Cloudinary, comprueba datos con el proveedor y crea `Attachment`; no acepta una URL arbitraria como prueba de carga.
-- `GET /api/incidents/{incidentId}/attachments` mantiene autorización y entrega URL HTTPS o URL firmada según política de acceso que decida el cliente. `DELETE /api/attachments/{id}` elimina o marca para borrado remoto y reintenta fallos.
-- Ampliar `Attachment` con `storageProvider`, `assetId`, `publicId`, `secureUrl`, dimensiones y estado de borrado; conservar `filePath` para legado (`storageProvider=LOCAL`). La clave y firma efímera nunca se persisten.
-- Límite propuesto: máximo actual de 4 evidencias por carga y 10 MB por archivo, sujeto a confirmación de cuenta; definir límite de píxeles y formatos JPEG/PNG/WEBP. PDF no entra en esta API de imágenes.
+- `POST /api/incidents/{incidentId}/attachments` (autenticado): recibe `multipart/form-data` con PDF o imagen. Rechaza imágenes mayores de 10 MB, verifica formato por contenido y reserva un cupo antes de enviar bytes a Cloudinary.
+- `GET /api/incidents/{incidentId}/attachments` lista metadatos y URL HTTPS de Cloudinary; `GET /api/incidents/{incidentId}/attachments/{attachmentId}` redirige imágenes y descarga PDF/legado local.
+- Ampliar `Attachment` con `storageProvider`, `assetId`, `publicId`, `secureUrl` y dimensiones; conservar la ruta local para legado (`storageProvider=LOCAL`). `AttachmentUploadReservation` guarda el cupo temporal y el estado de conciliación del activo remoto.
+- Mantener cuatro adjuntos máximos por incidencia (incluye reservas pendientes), 10 MB por archivo y formatos JPEG/PNG/WEBP para imágenes. PDF continúa local.
 
 #### Cuestiones abiertas
 
@@ -1334,7 +1333,7 @@ La configuración de Cloudinary se inyecta como secreto del backend por entorno 
 | D-F1-01 | Alcance del dashboard frente a Explorar y Analítica, y vista por rol | F1 | Aceptada | Sí |
 | D-F1-02 | Indicadores y endpoint de agregados | F1 | Aceptada | No |
 | D-F1-03 | Carga de muchas incidencias en el mapa | F1 | Aceptada | Sí |
-| D-F2-01 | Proveedor externo de imágenes | F2 | Aceptada | Sí (ADR-15 propuesto en #82) |
+| D-F2-01 | Proveedor externo de imágenes | F2 | Aceptada | Sí (ADR-15, reservado en #82 y enlazado en §8.1) |
 | D-F2-02 | Flujo de subida, validación, miniaturas y borrado | F2 | Aceptada | No (detalle de D-F2-01) |
 | D-F2-03 | Migración de los adjuntos actuales y comportamiento ante fallos del proveedor | F2 | Aceptada | No (política de transición/degradación) |
 | D-F3-01 | Modelo de reporte ciudadano frente a incidencia normalizada | F3 | Aceptada | Sí |
@@ -1371,6 +1370,7 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 |---|---|
 | [D-F1-01](#d-f1-01-alcance-del-dashboard-frente-a-explorar-y-analítica-y-vista-por-rol) | [ADR-23](../adr/ADR-23-alcance-dashboard-vista-por-rol.md) |
 | [D-F1-03](#d-f1-03-carga-de-muchas-incidencias-en-el-mapa) | [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) |
+| [D-F2-01](#d-f2-01-proveedor-externo-de-imágenes) | [ADR-15](../adr/ADR-15-imagenes-incidencias-cloudinary.md) |
 | [D-F3-01](#d-f3-01-modelo-de-reporte-ciudadano-frente-a-incidencia-normalizada) | [ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md) |
 | [D-F3-02](#d-f3-02-criterio-y-modo-de-agrupación-de-reportes) | [ADR-26](../adr/ADR-26-criterio-modo-agrupacion-reportes.md) |
 | [D-F3-03](#d-f3-03-reportes-sobre-incidencias-resueltas-o-cerradas-fusionar-y-separar-incidencias) | [ADR-27](../adr/ADR-27-fusion-separacion-incidencias.md) |
@@ -1443,9 +1443,9 @@ D-RA4-01/02 amplían ADR-13 y no requieren número nuevo mientras no cambie su d
 
 **Imágenes en Cloudinary (F2):**
 
-1. Cerrar con el cliente política de acceso/retención y confirmar la reserva propuesta ADR-15 en #82.
-2. Añadir abstracción de almacenamiento y carga firmada, con validación de propiedad, formato, tamaño y dimensiones.
-3. Adaptar `Attachment`/API para coexistir con ficheros locales y PDF, y añadir compensación/reintento ante fallos remotos.
+1. Cerrar con el cliente política de acceso/retención antes del despliegue público.
+2. Añadir abstracción de almacenamiento y carga multipart de backend, con validación previa de formato, tamaño y dimensiones.
+3. Adaptar `Attachment`/API para coexistir con ficheros locales y PDF, y añadir reservas, compensación/reintento y conciliación ante fallos remotos.
 4. Migrar datos solo si se aprueba posteriormente, con verificación y reversión.
 
 **Observabilidad (RA4):**

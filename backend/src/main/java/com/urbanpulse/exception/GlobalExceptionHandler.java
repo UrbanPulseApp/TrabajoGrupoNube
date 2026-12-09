@@ -30,6 +30,13 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(ImageStorageUnavailableException.class)
+    public ResponseEntity<ApiError> handleImageStorageUnavailable(ImageStorageUnavailableException ex,
+                                                                  HttpServletRequest request) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "IMAGE_STORAGE_UNAVAILABLE",
+                "Image storage unavailable", ex.getMessage(), request, null);
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiError> handleNotFound(ResourceNotFoundException ex,
                                                    HttpServletRequest request) {
