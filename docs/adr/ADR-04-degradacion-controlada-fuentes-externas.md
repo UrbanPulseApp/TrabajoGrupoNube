@@ -35,7 +35,7 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-02:* Uso de Spring Boot y API REST en el Backend.
   - *[ADR-33](ADR-33-degradacion-controlada-contexto-externo.md):* Comportamiento ante fallos de las fuentes externas (complementa ADR-04: en F4 el alta se confirma antes del enriquecimiento, el último dato válido se usa con vigencia y disponibilidad explícitas, y los mocks quedan solo para tests/desarrollo; los límites de espera se coordinan con RA3).
-  - *ADR-22 (reservado en #82, en redacción en #100):* Patrones de resiliencia por componente; coordina los límites y mecanismos de la iteración 2.
+  - *[ADR-22](ADR-22-patrones-resiliencia-componentes.md):* Patrones de resiliencia por componente; coordina los límites y mecanismos de la iteración 2.
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF03:** Registrar incidencia.

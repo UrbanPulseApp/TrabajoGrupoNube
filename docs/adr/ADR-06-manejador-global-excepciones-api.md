@@ -5,7 +5,7 @@
   Debemos abordar esta decisión para evitar que el backend exponga trazas internas de Java (*stacktraces*) al cliente y permitir que el frontend React gestione y muestre mensajes de error claros al usuario.
 
 - **Decisión (Decision):** 
-  Adoptar un manejador global de excepciones en Spring Boot mediante la anotación `@ControllerAdvice` (clase `GlobalExceptionHandler`), que intercepta las excepciones y construye respuestas HTTP con una estructura JSON estandarizada representada por el DTO `ApiError` (`timestamp`, `status`, `error`, `message`, `path`).
+  Adoptar un manejador global de excepciones en Spring Boot mediante la anotación `@ControllerAdvice` (clase `GlobalExceptionHandler`), que intercepta las excepciones y construye respuestas HTTP con una estructura JSON estandarizada representada por el DTO `ApiError`: `type`, `title`, `status`, `code`, `detail`, `instance`, `requestId` y `errors` opcional. En errores, `requestId` coincide con la cabecera `X-Request-ID`. La propagación de ese identificador a todas las respuestas, servicios y logs se amplía en ADR-21.
 
 - **Estado (Status):** 
   Decidida.
@@ -33,6 +33,7 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-01:* Selección de React para la Interfaz de Usuario Front-end.
   - *ADR-02:* Uso de Spring Boot y API REST en el Backend.
+  - *[ADR-21](ADR-21-identificador-correlacion-peticiones.md):* Identificador de correlación en respuestas y logs; amplía `X-Request-ID` a respuestas correctas y llamadas distribuidas.
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF03:** Registrar incidencia.

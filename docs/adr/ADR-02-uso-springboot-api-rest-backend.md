@@ -42,6 +42,7 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-01:* Selección de React para la Interfaz de Usuario Front-end.
   - *ADR-03:* Uso de PostgreSQL sobre contenedores Docker para el entorno de persistencia.
+  - *[ADR-16](ADR-16-estilo-comunicacion-servicios.md):* Estilo de comunicación entre servicios, mixto según el flujo.
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF01:** Identidad y acceso (autenticación y servicios REST seguros).

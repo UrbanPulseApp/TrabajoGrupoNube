@@ -80,8 +80,8 @@
   - *[ADR-24](ADR-24-carga-incidencias-mapa-area-visible.md):* Carga de incidencias en el mapa. El mapa excluye `MERGED` por defecto.
   - *[ADR-34](ADR-34-catalogo-esquema-eventos-auditoria.md):* Catálogo y esquema de los eventos de auditoría. `ReportSubmitted`, `IncidentsMerged`, `IncidentSplit` y `GroupingSuggestionDismissed` amplían su catálogo con el mismo sobre.
   - *[ADR-35](ADR-35-envio-eventos-sin-perdidas-outbox-broker.md):* Envío de eventos sin pérdidas. Los eventos de F3 se guardan en la misma tabla de salida y en la misma transacción que el cambio.
-  - *ADR-20 (reservado en #82, en redacción en #100):* Formato común de paginación y endpoints afectados. Formato de página de `GET /api/users/me/notifications`.
-  - *ADR-32 (reservado en #82, en redacción en #103):* Destino de UrbanContext, ExternalObservation, los mocks y GECOR. F3 debe conservar la relación del contexto con la incidencia correspondiente en fusiones y separaciones, sin modificar automáticamente contextos históricos.
+  - *[ADR-20](ADR-20-formato-comun-paginacion.md):* Formato común de paginación de `GET /api/users/me/notifications`.
+  - *[ADR-32](ADR-32-destino-contexto-mocks-gecor.md):* Destino de UrbanContext, ExternalObservation, los mocks y GECOR. F3 conserva la relación del contexto en fusiones y separaciones, sin modificar automáticamente contextos históricos.
 
 - **Requisitos relacionados (Related requirements):** 
   - **F3:** Unificación de reportes en una incidencia normalizada y trazabilidad de los reportes con ella.

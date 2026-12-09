@@ -43,7 +43,7 @@
 - **Decisiones relacionadas (Related decisions):**
   - *[ADR-03](ADR-03-persistencia-postgresql-docker-jpa.md):* PostgreSQL en Docker con JPA; sigue vigente para el núcleo del monolito.
   - *[ADR-14](ADR-14-aislamiento-base-datos-tests.md):* Aislamiento de tests, replicado por servicio.
-  - *ADR-19 (reservado en #82, en redacción en #100):* Base de datos por servicio y gestión del esquema; fija migraciones.
+  - *[ADR-19](ADR-19-base-datos-por-servicio-migraciones.md):* Base de datos por servicio y gestión del esquema; fija migraciones.
   - *[ADR-28](ADR-28-datasets-open-data-malaga.md):* Fuentes espaciales.
   - *[ADR-29](ADR-29-integracion-aemet.md):* Observaciones AEMET.
   - *[ADR-32](ADR-32-destino-contexto-mocks-gecor.md):* Titularidad de datos e instantáneas.

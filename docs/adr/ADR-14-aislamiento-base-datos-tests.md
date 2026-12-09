@@ -44,6 +44,7 @@
 
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-03:* Persistencia en PostgreSQL con Docker y JPA.
+  - *[ADR-19](ADR-19-base-datos-por-servicio-migraciones.md):* Propiedad de la base por servicio; el aislamiento de tests se replica para cada base.
   - *ADR-13:* Observabilidad local restringida al perfil `k6` (el test del perfil `k6` combina ambos perfiles).
 
 - **Requisitos relacionados (Related requirements):** 

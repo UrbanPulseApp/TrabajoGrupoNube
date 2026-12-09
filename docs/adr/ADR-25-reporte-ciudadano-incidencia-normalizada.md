@@ -62,8 +62,8 @@
   - *[ADR-26](ADR-26-criterio-modo-agrupacion-reportes.md):* Criterio y modo de agrupación de reportes. Decide cuándo un reporte se añade a una incidencia existente (`CITIZEN_CONFIRMED`).
   - *[ADR-27](ADR-27-fusion-separacion-incidencias.md):* Fusionar y separar incidencias. Mueve reportes entre incidencias (`MERGED` y `SPLIT`), usa `mergedIntoIncidentId` y `version`, y recoge las notificaciones y los eventos de F3.
   - *[ADR-34](ADR-34-catalogo-esquema-eventos-auditoria.md):* Catálogo y esquema de los eventos de auditoría. El alta de un reporte se publica como `ReportSubmitted` con el mismo sobre (ADR-27).
-  - *ADR-19 (reservado en #82, en redacción en #100):* Base de datos por servicio y gestión del esquema. Fija cómo se aplican las tablas nuevas y la migración de D-F3-05.
-  - *ADR-20 (reservado en #82, en redacción en #100):* Formato común de paginación y endpoints afectados. Formato de página de `GET /api/incidents/{id}/reports` y `GET /api/users/me/reports`.
+  - *[ADR-19](ADR-19-base-datos-por-servicio-migraciones.md):* Base de datos por servicio y gestión del esquema. Fija cómo se aplican las tablas nuevas y la migración de D-F3-05.
+  - *[ADR-20](ADR-20-formato-comun-paginacion.md):* Formato común de paginación de `GET /api/incidents/{id}/reports` y `GET /api/users/me/reports`.
 
 - **Requisitos relacionados (Related requirements):** 
   - **F3:** Unificación en una única incidencia normalizada de los reportes de distintos ciudadanos, con trazabilidad de los reportes con la incidencia normalizada.

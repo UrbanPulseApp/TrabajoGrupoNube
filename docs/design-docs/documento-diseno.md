@@ -1384,6 +1384,13 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 | [D-F5-02](#d-f5-02-envío-de-eventos-sin-pérdidas) | [ADR-35](../adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md) |
 | [D-F5-03](#d-f5-03-base-de-datos-de-solo-inserción) | [ADR-36](../adr/ADR-36-base-datos-auditoria-solo-insercion.md) |
 | [D-F5-05](#d-f5-05-rol-auditor-y-autorización-en-el-microservicio) | [ADR-37](../adr/ADR-37-rol-auditor-autorizacion-microservicio.md) |
+| [D-ARQ-01](#d-arq-01-estilo-de-comunicación-entre-servicios) | [ADR-16](../adr/ADR-16-estilo-comunicacion-servicios.md) |
+| [D-ARQ-02](#d-arq-02-autenticación-entre-servicios-y-de-los-usuarios-en-los-microservicios) | [ADR-17](../adr/ADR-17-autenticacion-entre-servicios.md) |
+| [D-ARQ-03](#d-arq-03-acceso-del-frontend-a-los-servicios-api-gateway) | [ADR-18](../adr/ADR-18-proxy-entrada-servicios.md) |
+| [D-ARQ-04](#d-arq-04-base-de-datos-por-servicio-y-gestión-del-esquema) | [ADR-19](../adr/ADR-19-base-datos-por-servicio-migraciones.md) |
+| [D-RA1-01](#d-ra1-01-formato-común-de-paginación-y-endpoints-afectados) | [ADR-20](../adr/ADR-20-formato-comun-paginacion.md) |
+| [D-RA2-02](#d-ra2-02-identificador-de-correlación-en-respuestas-y-logs) | [ADR-21](../adr/ADR-21-identificador-correlacion-peticiones.md) |
+| [D-RA3-01](#d-ra3-01-patrones-de-resiliencia-por-componente) | [ADR-22](../adr/ADR-22-patrones-resiliencia-componentes.md) |
 
 ### 8.2. Reserva propuesta para la issue #82
 
