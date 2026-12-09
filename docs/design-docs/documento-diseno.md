@@ -1385,9 +1385,15 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 | [D-F5-03](#d-f5-03-base-de-datos-de-solo-inserción) | [ADR-36](../adr/ADR-36-base-datos-auditoria-solo-insercion.md) |
 | [D-F5-05](#d-f5-05-rol-auditor-y-autorización-en-el-microservicio) | [ADR-37](../adr/ADR-37-rol-auditor-autorizacion-microservicio.md) |
 
-### 8.2. Reservas de ADR
+### 8.2. Reserva propuesta para la issue #82
 
-ADR-15 fue reservado en [#82](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/82) y ya está registrado en §8.1. D-RA4-01/02 amplían ADR-13 y no requieren número nuevo mientras no cambie su decisión de seguridad.
+Las reservas se realizan antes de convertir propuestas aceptadas en ADR. Propuesta de Mario para confirmar y registrar en [#82](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/82):
+
+| Número propuesto | Decisión | Relación con ADR existente | Estado |
+|---|---|---|---|
+| ADR-15 | Imágenes de incidencias en Cloudinary y transición de adjuntos (D-F2-01) | Amplía ADR-07 para nuevas imágenes; mantiene legado/PDF | Pendiente de confirmar en #82 |
+
+D-RA4-01/02 amplían ADR-13 y no requieren número nuevo mientras no cambie su decisión de seguridad. No crear ADR-15 ni enlazarlo como aceptado antes de validar el diseño con el cliente.
 
 ## 9. Plan de implementación e hitos
 
