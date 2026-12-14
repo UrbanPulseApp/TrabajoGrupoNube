@@ -34,6 +34,13 @@
       "password": "contrasenasegura123",
       "role": "ADMIN",
       "active": true
+    },
+    {
+      "name": "Cuenta de Auditoría",
+      "email": "auditor@urbanpulse.es",
+      "password": "contrasenasegura123",
+      "role": "AUDITOR",
+      "active": true
     }
   ],
   "incidents": [

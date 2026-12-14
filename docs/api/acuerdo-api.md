@@ -31,7 +31,7 @@ La API entrega JSON, utiliza DTOs y responde con el formato común `ApiError`. L
 
 Las contraseñas se guardan con **BCrypt**. La cookie de sesión es **`HttpOnly`**; la cookie `XSRF-TOKEN` permite al frontend adjuntar el token CSRF. El primer administrador se crea al iniciar el backend cuando están definidas `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD`. No se usan credenciales predeterminadas.
 
-Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN` y `ANALYST`. El registro público siempre crea `CITIZEN`; solo `ADMIN` puede asignar otros roles ([ADR-12](../adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)).
+Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AUDITOR`. `AUDITOR` no tiene permisos de escritura en el monolito y consulta la auditoría en el microservicio de auditoría ([ADR-37](../adr/ADR-37-rol-auditor-autorizacion-microservicio.md)). El registro público siempre crea `CITIZEN`; solo `ADMIN` puede asignar otros roles ([ADR-12](../adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)).
 
 ## 3. Permisos
 
@@ -44,8 +44,10 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN` y `ANALYST`. El 
 | Listar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Cerrar o cancelar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Consultar indicadores analíticos y métricas territoriales | `OPERATOR`, `ADMIN`, `ANALYST` |
+| Consultar la auditoría (`/api/audit/**`, microservicio de auditoría, #129) | `AUDITOR`, `ADMIN` |
 | Crear cuentas con roles municipales | `ADMIN` |
-| Consultar, crear y marcar notificaciones | Sesión iniciada (cualquier rol) |
+| Consultar notificaciones | Sesión iniciada (cualquier rol) |
+| Crear y marcar notificaciones | `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` |
 
 Las respuestas públicas no incluyen correos, contraseñas ni el identificador del reportero. La asociación de incidencias a cuentas ciudadanas y la vista de “mis incidencias” todavía no está modelada.
 
@@ -60,7 +62,7 @@ Las respuestas públicas no incluyen correos, contraseñas ni el identificador d
 | `GET /api/incidents/{id}` | Consulta el detalle de la incidencia. |
 | `GET /api/incidents/{id}/context` | Consulta el contexto urbano enriquecido (barrio, distrito, clima, tráfico, observaciones y activos físicos cercanos). |
 | `PATCH /api/incidents/{id}` | Cambia estado según la máquina de estados y conserva el motivo en historial. |
-| `GET /api/incidents/{id}/status-changes` | Devuelve el historial cronológico. |
+| `GET /api/incidents/{id}/status-changes` | Devuelve el historial cronológico. El monolito guarda el actor (`actorId`) de cada cambio, pero la respuesta pública no lo incluye. |
 
 Ejemplo de listado: `GET /api/incidents?status=REPORTED&q=farola&page=0&size=10&sort=-createdAt`.
 Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&limit=1000`. Los cuatro límites geográficos son obligatorios y `limit` es opcional (1-5000, por defecto 5000); los valores no válidos devuelven `400`. La respuesta es una lista sin paginar, de la más reciente a la más antigua, con `id`, `title`, `description`, `category`, `status`, `createdAt`, `latitude` y `longitude`. Si hay más incidencias que `limit`, se devuelven las más recientes sin avisar del recorte; [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) cambia esta respuesta en la iteración 2 ([#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)).

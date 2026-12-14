@@ -5,5 +5,6 @@ public enum Role {
     OPERATOR,
     TECHNICIAN,
     ADMIN,
-    ANALYST
+    ANALYST,
+    AUDITOR
 }

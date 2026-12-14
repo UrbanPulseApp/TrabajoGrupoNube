@@ -27,13 +27,16 @@ public class AssignmentService {
     private final AssignmentRepository assignmentRepository;
     private final IncidentRepository incidentRepository;
     private final StatusChangeRepository statusChangeRepository;
+    private final CurrentUserProvider currentUserProvider;
 
     public AssignmentService(AssignmentRepository assignmentRepository,
                              IncidentRepository incidentRepository,
-                             StatusChangeRepository statusChangeRepository) {
+                             StatusChangeRepository statusChangeRepository,
+                             CurrentUserProvider currentUserProvider) {
         this.assignmentRepository = assignmentRepository;
         this.incidentRepository = incidentRepository;
         this.statusChangeRepository = statusChangeRepository;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @Transactional
@@ -122,6 +125,7 @@ public class AssignmentService {
         change.setNewStatus(newStatus);
         change.setReason(reason);
         change.setChangedAt(LocalDateTime.now());
+        change.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
 
         statusChangeRepository.save(change);
     }
