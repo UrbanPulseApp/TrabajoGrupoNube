@@ -15,8 +15,8 @@ El documento de diseño recoge los cambios que se proponen para la iteración 2,
 | 4, 6.10, 7.7 y 10 | Observabilidad (RA4) | @MarioMerZap | [#83](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/83) | `docs/diseno-observabilidad` |
 | 6.2 y 6.4 | Dashboard (F1) y unificación de reportes (F3) | @NachoGarcia15 | [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86) | `docs/diseno-incidencias` |
 | 6.3 | Imágenes externas (F2) | @MarioMerZap | [#86](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/86) | `docs/diseno-imagenes` |
-| 6.5 | Contexto externo (F4) | @IvanPDcode, @GregorioMerchan | [#84](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/84) | `docs/diseno-contexto-externo` |
-| 6.6 | Auditoría (F5) | @IvanPDcode, @GregorioMerchan | [#85](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/85) | `docs/diseno-auditoria` |
+| 6.5 | Contexto externo (F4) | @GregorioMerchan | [#84](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/84) | `docs/diseno-contexto-externo` |
+| 6.6 | Auditoría (F5) | @IvanPDcode | [#85](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/85) | `docs/diseno-auditoria` |
 
 Las secciones 7.6, 8 y 9 son compartidas: cada responsable añade las filas de su área.
 

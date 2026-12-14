@@ -10,6 +10,10 @@ public class AttachmentResponse {
     private String contentType;
     private Long size;
     private LocalDateTime createdAt;
+    private String url;
+    private String thumbnailUrl;
+    private Integer imageWidth;
+    private Integer imageHeight;
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
@@ -23,4 +27,12 @@ public class AttachmentResponse {
     public void setSize(Long size) { this.size = size; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public String getUrl() { return url; }
+    public void setUrl(String url) { this.url = url; }
+    public String getThumbnailUrl() { return thumbnailUrl; }
+    public void setThumbnailUrl(String thumbnailUrl) { this.thumbnailUrl = thumbnailUrl; }
+    public Integer getImageWidth() { return imageWidth; }
+    public void setImageWidth(Integer imageWidth) { this.imageWidth = imageWidth; }
+    public Integer getImageHeight() { return imageHeight; }
+    public void setImageHeight(Integer imageHeight) { this.imageHeight = imageHeight; }
 }

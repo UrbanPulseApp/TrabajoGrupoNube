@@ -68,6 +68,13 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
 
+        <!-- Cloudinary Java SDK para almacenar y entregar imágenes -->
+        <dependency>
+            <groupId>com.cloudinary</groupId>
+            <artifactId>cloudinary-http5</artifactId>
+            <version>2.6.0</version>
+        </dependency>
+
         <!-- Devtools opcional para desarrollo -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

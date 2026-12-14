@@ -16,7 +16,8 @@ export default function Gallery({ incidentId, attachments }) {
   const files = attachments.filter((attachment) => !isImage(attachment));
   const [index, setIndex] = useState(null);
   const dialogRef = useRef(null);
-  const urlOf = (attachment) => getIncidentAttachmentUrl(incidentId, attachment.id);
+  const urlOf = (attachment) => attachment.url || getIncidentAttachmentUrl(incidentId, attachment.id);
+  const thumbnailUrlOf = (attachment) => attachment.thumbnailUrl || urlOf(attachment);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -37,7 +38,7 @@ export default function Gallery({ incidentId, attachments }) {
           {images.map((image, position) => (
             <li key={image.id}>
               <button type="button" className="gallery-item" onClick={() => setIndex(position)} aria-label={`Ampliar ${image.filename}`}>
-                <Thumb src={urlOf(image)} alt={image.filename} />
+                <Thumb src={thumbnailUrlOf(image)} alt={image.filename} />
               </button>
             </li>
           ))}

@@ -41,9 +41,17 @@ public class AttachmentController {
     }
 
     @GetMapping("/{attachmentId}")
-    public ResponseEntity<Resource> download(@PathVariable UUID incidentId,
-                                              @PathVariable UUID attachmentId) throws IOException {
+    public ResponseEntity<?> download(@PathVariable UUID incidentId,
+                                      @PathVariable UUID attachmentId) throws IOException {
         Attachment attachment = attachmentService.downloadMetadata(incidentId, attachmentId);
+        if (attachmentService.isCloudinary(attachment)) {
+            java.net.URI imageUrl = java.net.URI.create(attachment.getSecureUrl());
+            if (!"https".equalsIgnoreCase(imageUrl.getScheme())
+                    || !"res.cloudinary.com".equalsIgnoreCase(imageUrl.getHost())) {
+                throw new IllegalStateException("La URL de Cloudinary guardada no es válida");
+            }
+            return ResponseEntity.status(302).location(imageUrl).build();
+        }
         Path path = attachmentService.resolveStoredFile(attachment);
         MediaType type;
         try { type = MediaType.parseMediaType(attachment.getContentType()); }
