@@ -41,7 +41,7 @@ La arquitectura parte de un **monolito sencillo** y solo se incorporarán nuevos
 - **Evidencias**: el backend valida y reenvía imágenes JPG/PNG/WEBP a Cloudinary; PDF y adjuntos históricos permanecen en almacenamiento local. Límite efectivo de 10 MB y cuatro evidencias, contando cargas pendientes.
 - **Asignaciones**: flujo para asignar y cerrar trabajos municipales a departamentos y técnicos.
 - **Contexto urbano enriquecido**: geocodificación, variables ambientales (clima) y estado del tráfico, con *fallbacks* documentados ante indisponibilidad.
-- **Cuentas y permisos**: registro ciudadano, inicio/cierre de sesión y autorización por rol (`CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`).
+- **Cuentas y permisos**: registro ciudadano, inicio/cierre de sesión y autorización por rol (`CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`, `AUDITOR`).
 - **Analítica**: indicadores y métricas territoriales para operadores, administradores y analistas.
 - **Notificaciones**: avisos asociados a la operación municipal.
 - **Tratamiento resiliente de errores**: respuestas de API estandarizadas (`ApiError`) con trazabilidad mediante UUID (`requestId`), sin exponer trazas internas.

@@ -147,7 +147,7 @@
 
 ### C. Seguridad, RBAC y Manejo Global de Errores
 
-* **Roles (`com.urbanpulse.enums.Role`):** `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`.
+* **Roles (`com.urbanpulse.enums.Role`):** `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`, `AUDITOR`.
 * **Autenticación y Sesión:** Basada en cookies HTTP gestionadas por Spring Security (`AuthController`: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`). Los endpoints de autenticación JSON ignoran la verificación CSRF para evitar bloqueos 403 en las transiciones de sesión de la SPA React.
 * **Desacoplamiento de Beans:** El bean `PasswordEncoder` (`BCryptPasswordEncoder`) reside en `PasswordConfig.java` para prevenir dependencias circulares entre `SecurityConfiguration` y `UserService`.
 * **Separación Estricta DTO vs. Entidad:** Ningún controlador puede recibir o devolver entidades JPA directamente; toda entrada/salida pasa por DTOs explícitos (`*Request` / `*Response`).
