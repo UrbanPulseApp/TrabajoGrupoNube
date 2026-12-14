@@ -4,7 +4,7 @@ El documento de diseño recoge los cambios que se proponen para la iteración 2,
 
 - [documento-diseno.md](documento-diseno.md): el documento, con una sección por área.
 - [validacion-cliente.md](validacion-cliente.md): acta de la validación.
-- Épica: [#80](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/80). Reserva de números de ADR: [#82](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/82).
+- Épica: [#80](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/80). Índice de ADR: [docs/adr/README.md](../adr/README.md).
 
 ## Quién escribe qué
 
@@ -31,4 +31,4 @@ Las secciones 7.6, 8 y 9 son compartidas: cada responsable añade las filas de s
 
 - Solo decisiones difíciles de revertir. Cada una lleva contexto, al menos dos alternativas, propuesta, consecuencias y estado.
 - Numeración por área: `D-ARQ-01`, `D-F3-02`, `D-RA1-01`.
-- Tras la validación, cada decisión aceptada se convierte en un ADR con el formato de los existentes. El número se reserva antes en [#82](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/82). Los ADR antiguos no se borran: se marcan como "Sustituida por ADR-NN" u "Obsoleta".
+- Tras la validación, cada decisión aceptada se convierte en un ADR con el formato de los existentes. El número sale del [índice de ADR](../adr/README.md), que indica el siguiente libre. Los ADR antiguos no se borran: se marcan como "Sustituida por ADR-NN" u "Obsoleta".
