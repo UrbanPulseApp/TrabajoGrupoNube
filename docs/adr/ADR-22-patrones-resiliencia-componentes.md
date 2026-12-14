@@ -47,7 +47,7 @@
 - **Decisiones relacionadas (Related decisions):**
   - [D-RA3-01](../design-docs/documento-diseno.md#d-ra3-01-patrones-de-resiliencia-por-componente): patrones específicos por flujo.
   - [ADR-04](ADR-04-degradacion-controlada-fuentes-externas.md): degradación controlada del contexto; complementada para F4 por ADR-33.
-  - ADR-15 (reservado en #82; PR #105 abierta): comportamiento ante fallos de almacenamiento de imágenes.
+  - [ADR-15](ADR-15-imagenes-incidencias-cloudinary.md): comportamiento ante fallos de almacenamiento de imágenes.
   - [ADR-33](ADR-33-degradacion-controlada-contexto-externo.md): vigencia del contexto externo y degradación de F4.
   - [ADR-35](ADR-35-envio-eventos-sin-perdidas-outbox-broker.md): reintento durable de eventos de auditoría.
   - [ADR-13](ADR-13-observabilidad-local-actuator-prometheus.md): observabilidad y métricas, coordinadas con RA4.

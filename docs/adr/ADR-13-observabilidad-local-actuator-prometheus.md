@@ -11,7 +11,7 @@
   Prometheus y Grafana se definen en `docker-compose.yml` bajo el perfil de Compose `observability`, publicados solo en `127.0.0.1`, y no forman parte del despliegue de la aplicación.
 
 - **Estado (Status):** 
-  Decidida.
+  Decidida. Sigue vigente y se amplía en la iteración 2 con D-RA4-01 y D-RA4-02 (ver Notas).
 
 - **Grupo (Group):** 
   Operación / Seguridad.
@@ -42,6 +42,10 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *ADR-02:* Uso de Spring Boot y API REST en el Backend.
   - *ADR-03:* Persistencia en PostgreSQL con Docker y JPA.
+  - *[ADR-21](ADR-21-identificador-correlacion-peticiones.md):* Identificador de correlación en respuestas y logs; es el `requestId` de los logs estructurados.
+  - *[ADR-22](ADR-22-patrones-resiliencia-componentes.md):* Patrones de resiliencia por componente; sus tiempos y umbrales se fijan con las mediciones de RA4.
+  - [D-RA4-01](../design-docs/documento-diseno.md#d-ra4-01-pila-de-observabilidad-métricas-logs-estructurados-y-dashboards): pila de observabilidad (métricas, logs estructurados y dashboards).
+  - [D-RA4-02](../design-docs/documento-diseno.md#d-ra4-02-atributos-de-calidad-slos-y-escenarios-k6): atributos de calidad, SLOs y escenarios k6.
 
 - **Requisitos relacionados (Related requirements):** 
   - Issue #63: Experimentos de rendimiento y observabilidad.
@@ -58,3 +62,10 @@
 
 - **Notas (Notes):** 
   El número ADR-13 se reservó en la Issue #54, que registra los ADR-10 a ADR-12.
+
+  **Ampliación de la iteración 2 (Issue #100).** El cliente aceptó D-RA4-01 y D-RA4-02 el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)). Amplían este ADR sin cambiar su modelo de seguridad, así que no tienen número propio:
+  - **Alcance:** la misma pila (Actuator, Micrometer, Prometheus y Grafana) se extiende a los microservicios de contexto externo y de auditoría. En cada servicio solo `health` es público por defecto y el perfil anónimo `k6` sigue siendo exclusivo del entorno local.
+  - **Logs:** JSON a la salida estándar con `timestamp`, `level`, `service`, `environment`, `requestId`, `incidentId` opcional y `message`, sin datos personales, credenciales ni tokens.
+  - **Métricas:** etiquetas acotadas (método, plantilla de ruta y estado); nunca UUID, usuarios ni URLs con identificadores.
+  - **Calidad:** en el entorno local de referencia, 500 req/s durante 1 min, p95 < 500 ms, errores < 1 % y `dropped_iterations == 0`, en tres repeticiones. No se extrapola a producción.
+  - **Pendiente:** el canal de *scraping* autenticado o privado para un despliegue real (posiciones 3 y 4).
