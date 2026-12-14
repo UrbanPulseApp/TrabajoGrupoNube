@@ -1,8 +1,11 @@
 package com.urbanpulse.controller;
 
 import com.urbanpulse.entity.Incident;
+import com.urbanpulse.entity.User;
 import com.urbanpulse.enums.IncidentStatus;
+import com.urbanpulse.enums.Role;
 import com.urbanpulse.repository.IncidentRepository;
+import com.urbanpulse.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -41,6 +44,25 @@ class AuditorAuthorizationTest {
 
     @Autowired
     private IncidentRepository incidentRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    private UUID createStoredUser() {
+        User user = new User();
+        user.setName("Vecina Notificada");
+        user.setEmail("recipient." + UUID.randomUUID() + "@urbanpulse.test");
+        user.setRole(Role.CITIZEN);
+        user.setActive(true);
+        return userRepository.save(user).getId();
+    }
+
+    private String notificationJson(UUID recipientId) {
+        return "{\"recipientId\": \"" + recipientId + "\", "
+                + "\"title\": \"Aviso de prueba\", "
+                + "\"message\": \"Mensaje de prueba\", "
+                + "\"type\": \"SYSTEM_ALERT\"}";
+    }
 
     private UUID createValidatedIncident() {
         Incident incident = new Incident();
@@ -124,6 +146,38 @@ class AuditorAuthorizationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldReturnForbiddenWhenAuditorCreatesNotification() throws Exception {
+        UUID recipientId = createStoredUser();
+
+        mockMvc.perform(post("/api/notifications")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(notificationJson(recipientId)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code", is("FORBIDDEN")));
+    }
+
+    @Test
+    void shouldReturnForbiddenWhenAuditorMarksNotificationAsRead() throws Exception {
+        mockMvc.perform(patch("/api/notifications/" + UUID.randomUUID() + "/read")
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "OPERATOR")
+    void shouldStillAllowOtherRolesToCreateNotifications() throws Exception {
+        UUID recipientId = createStoredUser();
+
+        mockMvc.perform(post("/api/notifications")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(notificationJson(recipientId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.recipientId", is(recipientId.toString())));
     }
 
     @Test

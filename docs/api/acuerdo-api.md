@@ -46,7 +46,8 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Consultar indicadores analíticos y métricas territoriales | `OPERATOR`, `ADMIN`, `ANALYST` |
 | Consultar la auditoría (`/api/audit/**`, microservicio de auditoría, #129) | `AUDITOR`, `ADMIN` |
 | Crear cuentas con roles municipales | `ADMIN` |
-| Consultar, crear y marcar notificaciones | Sesión iniciada (cualquier rol) |
+| Consultar notificaciones | Sesión iniciada (cualquier rol) |
+| Crear y marcar notificaciones | `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` |
 
 Las respuestas públicas no incluyen correos, contraseñas ni el identificador del reportero. La asociación de incidencias a cuentas ciudadanas y la vista de “mis incidencias” todavía no está modelada.
 

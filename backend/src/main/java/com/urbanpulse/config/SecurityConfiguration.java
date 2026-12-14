@@ -40,6 +40,14 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
             "/actuator/info", "/actuator/metrics", "/actuator/metrics/**", "/actuator/prometheus"
     };
 
+    /**
+     * Roles allowed to create notifications or mark them as read. AUDITOR is deliberately
+     * excluded because it is a read-only role in the monolith (ADR-37).
+     */
+    private static final String[] NOTIFICATION_WRITERS = {
+            "CITIZEN", "OPERATOR", "TECHNICIAN", "ADMIN", "ANALYST"
+    };
+
     private final UserService userService;
     private final ObjectMapper objectMapper;
     private final PasswordEncoder passwordEncoder;
@@ -117,6 +125,8 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
                 .antMatchers(HttpMethod.PATCH, "/api/incidents/*/assignments/*").hasAnyRole("OPERATOR","TECHNICIAN", "ADMIN")
                 .antMatchers("/api/analytics/**").hasAnyRole("OPERATOR", "ADMIN", "ANALYST")
                 .antMatchers("/api/admin/**").hasRole("ADMIN")
+                .antMatchers(HttpMethod.POST, "/api/notifications").hasAnyRole(NOTIFICATION_WRITERS)
+                .antMatchers(HttpMethod.PATCH, "/api/notifications/*/read").hasAnyRole(NOTIFICATION_WRITERS)
                 .antMatchers("/api/**").authenticated()
                 .anyRequest().permitAll()
                 .and()
