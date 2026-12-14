@@ -7,9 +7,11 @@ const CAN_REPORT = ["CITIZEN", "OPERATOR", "ADMIN"];
 const CAN_MANAGE = ["OPERATOR", "ADMIN"];
 const IS_STAFF = ["OPERATOR", "TECHNICIAN", "ADMIN"];
 const CAN_ANALYTICS = ["OPERATOR", "ADMIN", "ANALYST"];
+const CAN_AUDIT = ["AUDITOR", "ADMIN"];
 
 export const ROLE_LABEL = {
   CITIZEN: "Ciudadanía", OPERATOR: "Operador", TECHNICIAN: "Técnico", ADMIN: "Administrador", ANALYST: "Analista",
+  AUDITOR: "Auditor",
 };
 
 export function AuthProvider({ children }) {
@@ -34,6 +36,7 @@ export function AuthProvider({ children }) {
     canManage: !!user && CAN_MANAGE.includes(user.role),
     isStaff: !!user && IS_STAFF.includes(user.role),
     canAnalytics: !!user && CAN_ANALYTICS.includes(user.role),
+    canAudit: !!user && CAN_AUDIT.includes(user.role),
   }), [user, loading, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
