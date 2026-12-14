@@ -28,7 +28,8 @@ public class StatusChange {
     @Column(nullable = false)
     private IncidentStatus newStatus;
 
-    // Actor responsable del cambio (opcional mientras no exista gestión de usuarios).
+    // Actor responsible for the change; null for changes recorded before actor tracking
+    // or when the authenticated user cannot be found in the user store.
     @Column
     private UUID actorId;
 

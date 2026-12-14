@@ -1,6 +1,8 @@
 package com.urbanpulse.service;
 
 import com.urbanpulse.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,6 +21,8 @@ import java.util.UUID;
  */
 @Component
 public class CurrentUserProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(CurrentUserProvider.class);
 
     private final UserRepository userRepository;
 
@@ -44,8 +48,13 @@ public class CurrentUserProvider {
             return Optional.empty();
         }
 
-        return userRepository.findByEmailIgnoreCase(email.trim())
+        Optional<AuthenticatedActor> actor = userRepository.findByEmailIgnoreCase(email.trim())
                 .map(user -> new AuthenticatedActor(user.getId(), user.getRole()));
+        if (!actor.isPresent()) {
+            // The email is personal data, so it is intentionally left out of the log.
+            log.warn("Authenticated principal not found in the user store; the action will be recorded without actor.");
+        }
+        return actor;
     }
 
     /**
