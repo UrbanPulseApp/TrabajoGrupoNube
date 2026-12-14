@@ -25,7 +25,9 @@ Queda **fuera del alcance** de esta versión (visión futura del producto, no im
 - **Informes exportables y análisis zonal avanzado** (RF19).
 - **Recuperación de contraseña y verificación de correo**.
 
-La arquitectura parte de un **monolito sencillo** y solo se incorporarán nuevos componentes ante un problema observable y una decisión arquitectónica documentada.
+La arquitectura parte de un **monolito sencillo** y solo se incorporan nuevos componentes ante un problema observable y una decisión arquitectónica documentada.
+
+La **iteración 2** está en implementación: panel para operadores y técnicos, imágenes en Cloudinary (ya disponible), unificación de reportes ciudadanos y microservicios de contexto externo y de auditoría. El diseño está aprobado por el cliente y el avance se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 
 ---
 
@@ -68,9 +70,9 @@ La arquitectura parte de un **monolito sencillo** y solo se incorporarán nuevos
 
 ## Arquitectura
 
-UrbanPulse se diseña como una **aplicación monolítica modular** en capas (*controller → service → repository*), con un Backend REST en Spring Boot, un Frontend SPA en React y una base de datos PostgreSQL orquestada con Docker.
+UrbanPulse se diseña como una **aplicación monolítica modular** en capas (*controller → service → repository*), con un Backend REST en Spring Boot, un Frontend SPA en React y una base de datos PostgreSQL orquestada con Docker. En la iteración 2 ese monolito se mantiene como núcleo y se le añaden dos microservicios con base de datos propia; [docs/architecture.md](docs/architecture.md) separa lo implementado de lo aceptado.
 
-La arquitectura se documenta siguiendo el modelo **C4** (Contexto, Contenedores, Componentes) y las decisiones relevantes se registran como **ADR** (*Architecture Decision Records*). Consulta [docs/architecture.md](docs/architecture.md) y la carpeta [docs/adr/](docs/adr/).
+La arquitectura se documenta siguiendo el modelo **C4** (Contexto, Contenedores, Componentes) y las decisiones relevantes se registran como **ADR** (*Architecture Decision Records*). Consulta los [diagramas](docs/diagrama-C4/README.md) y el [índice de ADR](docs/adr/README.md).
 
 ---
 
@@ -135,8 +137,8 @@ Revisa [CONTRIBUTING.md](CONTRIBUTING.md) para las reglas de ramas, *Conventiona
 
 - [Arquitectura del Sistema](docs/architecture.md): estructura general, componentes y modelo C4.
 - [Diseño de la API REST](docs/api/acuerdo-api.md): contrato de endpoints, códigos HTTP y formato de errores.
-- [Decisiones de Arquitectura (ADRs)](docs/adr/): registro formal de decisiones técnicas.
-- [Documento de Diseño](docs/design-docs/): propuesta de diseño de la iteración 2 y acta de validación con el cliente.
+- [Decisiones de Arquitectura (ADRs)](docs/adr/README.md): índice y registro formal de decisiones técnicas.
+- [Documento de Diseño](docs/design-docs/): diseño aprobado de la iteración 2 y acta de validación con el cliente.
 - [Guía de Desarrollo Local](docs/development.md): requisitos, instalación y ejecución de pruebas.
 - [Guía de Despliegue](docs/deployment.md): empaquetado y ejecución con Docker.
 

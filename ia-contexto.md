@@ -12,7 +12,7 @@
 * **Principios Arquitectónicos Inmutables:**
   1. **La incidencia (`Incident`) es el centro del dominio** y mantiene un ciclo de vida estrictamente auditable (`StatusChange`).
   2. **Degradación controlada (Resiliencia):** Las fuentes externas enriquecen la incidencia (`UrbanContext`, `UrbanAsset`, `ExternalObservation`), pero **nunca bloquean** su creación ni la disponibilidad del sistema si un proveedor externo falla o sufre *timeout* (se aplican valores de reserva/*fallback*).
-  3. **Evolución incremental (Monolito Modular + 12-Factor App):** El núcleo parte de un monolito modular limpio (**Spring Boot + PostgreSQL + React**) con configuración externalizada por entorno. Solo se incorporan nuevos componentes de infraestructura (colas, motores de búsqueda vectorial/RAG, servicios independientes) cuando existe un problema observable, una hipótesis comprobable y un **ADR** documentado.
+  3. **Evolución incremental (Monolito Modular + 12-Factor App):** El núcleo parte de un monolito modular limpio (**Spring Boot + PostgreSQL + React**) con configuración externalizada por entorno. Solo se incorporan nuevos componentes de infraestructura (colas, motores de búsqueda vectorial/RAG, servicios independientes) cuando existe un problema observable, una hipótesis comprobable y un **ADR** documentado. La iteración 2 evoluciona a **monolito más microservicios** de contexto externo (F4) y de auditoría (F5), según el documento de diseño aprobado y los ADR-15 a ADR-37; hasta que se implementen, el código sigue siendo solo el monolito (ver la sección 7).
   4. **Human-in-the-Loop:** Las capacidades analíticas, predictivas o asistidas por IA apoyan la clasificación, priorización y consulta, sin sustituir la decisión humana en actuaciones municipales sensibles.
   5. **Design-First y Repo-as-Context:** Toda evolución en endpoints, modelos o arquitectura debe mantenerse sincronizada entre el código fuente, el contrato REST (`docs/api/acuerdo-api.md`), la arquitectura (`docs/architecture.md`), los diagramas C4 (`docs/diagrama-C4/`) y los registros de decisiones (`docs/adr/`).
 
@@ -73,9 +73,9 @@
     │   ├── development.md           # Guía de instalación y ejecución en desarrollo local
     │   ├── deployment.md            # Guía de empaquetado y despliegue con Docker
     │   ├── api/acuerdo-api.md       # Contrato REST oficial (Design-First)
-    │   ├── adr/                     # Registros de Decisiones de Arquitectura (numeración secuencial)
+    │   ├── adr/                     # Registros de Decisiones de Arquitectura (índice y siguiente número en su README.md)
     │   ├── design-docs/             # Documento de diseño de la iteración y acta de validación con el cliente
-    │   └── diagrama-C4/             # Diagramas C4 (.drawio y .png) niveles 1, 2 y 3
+    │   └── diagrama-C4/             # Diagramas C4 (.drawio y .png) niveles 1, 2 y 3; su README.md distingue lo implementado de lo aceptado
     ├── backend/
     │   ├── pom.xml
     │   └── src/
@@ -126,19 +126,21 @@
   * `User`: Ciudadanos y personal municipal con email único, contraseña encriptada (`BCrypt`), nombre, rol (`Role`), estado activo y fecha de alta.
   * `StatusChange`: Registro histórico inmutable de cada transición de estado de una incidencia, incluyendo actor, motivo (`reason`) y marca temporal.
   * `Assignment`: Vinculación operativa temporal entre una incidencia y un departamento, equipo o técnico (`AssignmentStatus`), con notas de seguimiento.
-  * `Attachment`: Metadatos de evidencias (fotografías/documentos) almacenadas fuera de la base relacional en disco (`backend/uploads/`, configurable) con nombres basados en UUID.
+  * `Attachment`: Metadatos de evidencias (fotografías/documentos) almacenadas fuera de la base relacional: las imágenes nuevas en Cloudinary (ADR-15) y los PDF y adjuntos antiguos en disco (`backend/uploads/`, configurable), con nombres basados en UUID. `AttachmentUploadReservation` reserva el cupo de cada carga de imagen y permite conciliar las fallidas.
   * `UrbanContext`, `UrbanAsset` y `ExternalObservation`: Información contextual georreferenciada de Málaga (barrio, distrito, mobiliario/infraestructura cercana, meteorología y tráfico).
   * `Notification`: Avisos dirigidos a usuarios (`recipientId`) derivados de eventos relevantes del ciclo de vida.
 
 ### B. Máquina de Estados e Invariantes de Negocio
 
 * **Transiciones Permitidas (`IncidentStatus`):**
-  * `REPORTED` -> `VALIDATED` | `REJECTED` (exige motivo `reason` obligatorio)
-  * `VALIDATED` -> `ASSIGNED` | `REJECTED` (exige motivo `reason` obligatorio)
-  * `ASSIGNED` -> `IN_PROGRESS`
+  * La fuente de verdad es `IncidentStatus.canTransitionTo`; este listado y `acuerdo-api.md` deben coincidir con él.
+  * `REPORTED` -> `VALIDATED` | `REJECTED` (el rechazo exige motivo, `reason`)
+  * `VALIDATED` -> `ASSIGNED` | `REJECTED` (el rechazo exige motivo, `reason`)
+  * `ASSIGNED` -> `IN_PROGRESS` | `VALIDATED`
   * `IN_PROGRESS` -> `RESOLVED`
   * `RESOLVED` -> `CLOSED` | `REOPENED`
-  * `REOPENED` -> `ASSIGNED`
+  * `REOPENED` -> `ASSIGNED` | `IN_PROGRESS`
+  * `REJECTED` y `CLOSED` son estados finales.
 * **Invariantes Operativas:**
   * **Asignaciones:** Solo se admite **una asignación activa simultánea** por incidencia, y únicamente cuando la incidencia se encuentra en estado `VALIDATED` o `REOPENED`. Tanto operadores/administradores como el técnico asignado (`TECHNICIAN`) pueden actualizar el progreso y las notas técnicas mediante `PATCH /api/incidents/{incidentId}/assignments/{assignmentId}`.
   * **Evidencias (`Attachment`):** Validación estricta de tipos MIME permitidos (`JPEG`, `PNG`, `WEBP`, `PDF`), tamaño máximo por archivo (10 MB) y límite máximo de archivos por incidencia (4), protegiendo el almacenamiento frente a *path traversal*.
@@ -194,9 +196,23 @@
 
 ## 7. Pautas para la Evolución Futura del Sistema
 
+### Iteración 2: decisiones aceptadas y pendientes de implementar
+
+El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), que ya están implementadas:
+
+* **Servicios:** el monolito conserva el dominio de incidencias y la sesión; se añaden los microservicios de contexto externo (F4) y de auditoría (F5), cada uno con su propia base de datos PostgreSQL y sus migraciones (ADR-19, ADR-30 y ADR-36). No se comparten tablas, claves foráneas ni entidades entre servicios.
+* **Comunicación:** REST síncrono del monolito a F4 (ADR-31) y eventos durables hacia F5 mediante tabla de salida y broker (ADR-16, ADR-34 y ADR-35). Un proxy de entrada da al frontend un único origen (ADR-18).
+* **Seguridad:** la sesión sigue en el monolito; los microservicios validan tokens firmados (ADR-17) y la auditoría solo la consultan `AUDITOR` y `ADMIN` (ADR-37).
+* **Dominio:** el reporte ciudadano (`Report`) se separa de la incidencia normalizada, con fusión y separación y el estado final `MERGED` (ADR-25 a ADR-27). El panel de operadores y técnicos usa el mapa por área visible (ADR-23 y ADR-24).
+* **Calidad:** paginación común (ADR-20), `X-Request-ID` en todas las respuestas, llamadas, eventos y logs (ADR-21) y resiliencia por componente (ADR-22).
+
+Cuando una PR implemente una de estas decisiones, debe actualizar en la misma PR la parte correspondiente de este documento, `docs/architecture.md`, los diagramas C4 y `docs/api/acuerdo-api.md`.
+
+### Directrices generales
+
 Al incorporar nuevas capacidades en siguientes fases del proyecto (como notificaciones activas en tiempo real, gestión documental normativa `KnowledgeDocument`, asistencia inteligente / RAG, o modelos predictivos de correlación histórica y *hotspots*), se deben respetar estas directrices:
 
-1. **Documentar antes o en paralelo:** Los cambios significativos se proponen primero en un documento de diseño (`docs/design-docs/`, ver su `README.md`) que valida el cliente; las decisiones aceptadas se registran después como ADR. Crear un nuevo registro secuencial en `docs/adr/` justificando la decisión arquitectónica, actualizar `docs/api/acuerdo-api.md` y sincronizar los diagramas C4 si aparecen nuevos contenedores o componentes significativos.
+1. **Documentar antes o en paralelo:** Los cambios significativos se proponen primero en un documento de diseño (`docs/design-docs/`, ver su `README.md`) que valida el cliente; las decisiones aceptadas se registran después como ADR. Crear un nuevo registro en `docs/adr/`, con el siguiente número libre de su índice (`docs/adr/README.md`), justificando la decisión arquitectónica, actualizar `docs/api/acuerdo-api.md` y sincronizar los diagramas C4 si aparecen nuevos contenedores o componentes significativos.
 2. **Mantener la resiliencia (RF26):** Cualquier integración con modelos de IA, motores vectoriales o APIs externas debe ejecutarse con aislamiento de fallos (`try-catch`, *timeouts* acotados y *fallbacks*) para no degradar nunca el flujo principal de incidencias.
 3. **Preservar la simplicidad modular:** Reutilizar el paquete `com.urbanpulse.external` (patrón Adapter) y las entidades/servicios existentes antes de introducir infraestructura distribuida compleja.
 
