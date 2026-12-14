@@ -66,8 +66,8 @@
   - *[ADR-35](ADR-35-envio-eventos-sin-perdidas-outbox-broker.md):* Envío de eventos sin pérdidas. Transporta este sobre y usa `eventId` para la idempotencia.
   - *[ADR-36](ADR-36-base-datos-auditoria-solo-insercion.md):* Base de datos de auditoría de solo inserción. Guarda cada evento en `audit_events` con las columnas del sobre.
   - *[ADR-37](ADR-37-rol-auditor-autorizacion-microservicio.md):* Rol AUDITOR. Los cambios de rol se publican como `UserRoleChanged`.
-  - *ADR-21 (reservado en #82, en redacción en #100):* Identificador de correlación en respuestas y logs. Origen de `correlationId`.
-  - *ADR-27 (reservado en #82, en redacción en #101):* Reportes sobre incidencias cerradas; fusionar y separar incidencias. Los eventos de fusión y separación de D-F3-04 usan este sobre.
+  - *[ADR-21](ADR-21-identificador-correlacion-peticiones.md):* Identificador de correlación en respuestas y logs. Origen de `correlationId`.
+  - *[ADR-27](ADR-27-fusion-separacion-incidencias.md):* Reportes sobre incidencias cerradas; fusionar y separar incidencias. Los eventos de fusión y separación de D-F3-04 usan este sobre.
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF18:** Auditoría (qué cambió, cuándo y quién lo hizo).

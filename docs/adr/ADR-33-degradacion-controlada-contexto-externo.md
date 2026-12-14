@@ -41,7 +41,7 @@
 
 - **Decisiones relacionadas (Related decisions):**
   - *[ADR-04](ADR-04-degradacion-controlada-fuentes-externas.md):* Degradación controlada; se complementa para F4 sin perder el principio de continuidad del alta.
-  - *ADR-22 (reservado en #82, en redacción en #100):* Patrones de resiliencia por componente; coordina timeout, circuit breaker y aislamiento.
+  - *[ADR-22](ADR-22-patrones-resiliencia-componentes.md):* Patrones de resiliencia por componente; coordina timeout, circuit breaker y aislamiento.
   - *[ADR-13](ADR-13-observabilidad-local-actuator-prometheus.md):* Observabilidad y salud; coordinar métricas con RA4.
   - *[ADR-29](ADR-29-integracion-aemet.md):* Ingesta de observaciones AEMET.
   - *[ADR-30](ADR-30-base-datos-contexto-externo-modelo-normalizado.md):* Persistencia propia y estado de sincronización.

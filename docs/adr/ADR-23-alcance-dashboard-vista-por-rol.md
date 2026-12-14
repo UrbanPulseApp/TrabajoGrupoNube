@@ -60,7 +60,7 @@
   - *[ADR-25](ADR-25-reporte-ciudadano-incidencia-normalizada.md):* Modelo de reporte ciudadano frente a incidencia normalizada. Origen de `reportCount`, que usan el filtro "con varios reportes" y el indicador de incidencias con más reportes.
   - *[ADR-26](ADR-26-criterio-modo-agrupacion-reportes.md):* Criterio y modo de agrupación de reportes. Origen del acceso directo "con sugerencias de agrupación" del operador.
   - *[ADR-37](ADR-37-rol-auditor-autorizacion-microservicio.md):* Rol AUDITOR. `AUDITOR` no ve el panel: tiene el dashboard de auditoría.
-  - *ADR-20 (reservado en #82, en redacción en #100):* Formato común de paginación y endpoints afectados. Formato de página de la lista de trabajo.
+  - *[ADR-20](ADR-20-formato-comun-paginacion.md):* Formato común de paginación; la lista de trabajo del panel se pagina.
 
 - **Requisitos relacionados (Related requirements):** 
   - **F1:** Dashboard para los operadores municipales y técnicos con un mapa de incidencias, indicadores generales y filtrado.

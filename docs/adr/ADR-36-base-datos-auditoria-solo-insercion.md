@@ -47,8 +47,8 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *[ADR-03](ADR-03-persistencia-postgresql-docker-jpa.md):* PostgreSQL en Docker con JPA. Se amplía a una instancia PostgreSQL propia del microservicio de auditoría; sigue vigente para el monolito.
   - *[ADR-14](ADR-14-aislamiento-base-datos-tests.md):* Aislamiento de la base de datos de tests. Se replica en el microservicio.
-  - *ADR-19 (reservado en #82, en redacción en #100):* Base de datos por servicio y gestión del esquema. Fija las migraciones de esta BD.
-  - *ADR-20 (reservado en #82, en redacción en #100):* Formato común de paginación y endpoints afectados. Se aplica a las consultas de `/api/audit/**`.
+  - *[ADR-19](ADR-19-base-datos-por-servicio-migraciones.md):* Base de datos por servicio y gestión del esquema. Fija las migraciones de esta BD.
+  - *[ADR-20](ADR-20-formato-comun-paginacion.md):* Formato común de paginación de las consultas de `/api/audit/**`.
   - *[ADR-34](ADR-34-catalogo-esquema-eventos-auditoria.md):* Catálogo y esquema de los eventos de auditoría. Las columnas de `audit_events` siguen el sobre.
   - *[ADR-35](ADR-35-envio-eventos-sin-perdidas-outbox-broker.md):* Envío de eventos sin pérdidas. El evento se confirma al broker después de guardarlo aquí.
 

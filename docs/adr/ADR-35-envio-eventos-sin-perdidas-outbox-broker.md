@@ -53,8 +53,8 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *[ADR-04](ADR-04-degradacion-controlada-fuentes-externas.md):* Degradación controlada. Se aplica el mismo principio a la auditoría: su caída no bloquea el flujo de incidencias.
   - *[ADR-05](ADR-05-maquina-estados-ciclo-vida-incidencias.md):* Máquina de estados. `StatusChange` se mantiene, rellena `actorId` y cada transición guarda su evento en `outbox_events` en la misma transacción (D-F5-04).
-  - *ADR-16 (reservado en #82, en redacción en #100):* Estilo de comunicación entre servicios. Fija la tecnología del broker y la topología.
-  - *ADR-22 (reservado en #82, en redacción en #100):* Patrones de resiliencia por componente.
+  - *[ADR-16](ADR-16-estilo-comunicacion-servicios.md):* Estilo de comunicación entre servicios. El broker y su topología siguen pendientes de selección.
+  - *[ADR-22](ADR-22-patrones-resiliencia-componentes.md):* Patrones de resiliencia por componente.
   - *[ADR-34](ADR-34-catalogo-esquema-eventos-auditoria.md):* Catálogo y esquema de los eventos de auditoría. Define el sobre que se guarda y se publica.
   - *[ADR-36](ADR-36-base-datos-auditoria-solo-insercion.md):* Base de datos de auditoría de solo inserción. Descarta duplicados por `eventId` y confirma el mensaje después de guardarlo.
 

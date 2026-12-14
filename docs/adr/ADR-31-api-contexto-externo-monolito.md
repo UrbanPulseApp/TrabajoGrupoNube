@@ -39,10 +39,11 @@
   - Probar autorización, correlación, coordenadas/radio inválidos, ausencia de datos, truncamiento y caída de BD.
 
 - **Decisiones relacionadas (Related decisions):**
-  - *ADR-16 (reservado en #82, en redacción en #100):* Estilo mixto de comunicación; REST para F4.
-  - *ADR-17 (reservado en #82, en redacción en #100):* Autenticación entre servicios.
-  - *ADR-20 (reservado en #82, en redacción en #100):* Paginación común.
-  - *ADR-21 (reservado en #82, en redacción en #100):* Correlación de peticiones.
+  - *[ADR-16](ADR-16-estilo-comunicacion-servicios.md):* Estilo mixto de comunicación; REST para F4.
+  - *[ADR-17](ADR-17-autenticacion-entre-servicios.md):* Autenticación entre servicios.
+  - *[ADR-20](ADR-20-formato-comun-paginacion.md):* Paginación común para listados masivos.
+  - *[ADR-21](ADR-21-identificador-correlacion-peticiones.md):* Correlación de peticiones.
+  - *[ADR-22](ADR-22-patrones-resiliencia-componentes.md):* Límites de espera y resiliencia en llamadas a F4.
   - *[ADR-06](ADR-06-manejador-global-excepciones-api.md):* Formato de errores.
   - *[ADR-10](ADR-10-estandarizacion-identificadores-uuid-idor.md):* UUID y autorización.
   - *[ADR-30](ADR-30-base-datos-contexto-externo-modelo-normalizado.md):* Datos consultados en F4.

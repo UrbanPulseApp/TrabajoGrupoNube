@@ -44,7 +44,7 @@
   - *ADR-02:* Uso de Spring Boot y API REST en el Backend.
   - *[ADR-36](ADR-36-base-datos-auditoria-solo-insercion.md):* Base de datos de auditoría de solo inserción (amplía esta decisión a una instancia PostgreSQL propia del microservicio de auditoría).
   - *[ADR-30](ADR-30-base-datos-contexto-externo-modelo-normalizado.md):* Base de datos propia y modelo normalizado del contexto externo (amplía esta decisión a una instancia PostgreSQL independiente de F4; ADR-03 sigue vigente para el monolito).
-  - *ADR-19 (reservado en #82, en redacción en #100):* Base de datos por servicio y gestión del esquema; las migraciones versionadas de la iteración 2 se rigen por D-ARQ-04.
+  - *[ADR-19](ADR-19-base-datos-por-servicio-migraciones.md):* Base de datos por servicio y gestión del esquema; las migraciones versionadas de la iteración 2 se rigen por D-ARQ-04.
 
 - **Requisitos relacionados (Related requirements):** 
   - **RF01:** Identidad y acceso (persistencia de datos de cuenta y credenciales).

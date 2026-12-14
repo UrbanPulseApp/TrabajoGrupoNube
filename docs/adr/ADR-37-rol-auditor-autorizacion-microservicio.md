@@ -44,8 +44,8 @@
 - **Decisiones relacionadas (Related decisions):** 
   - *[ADR-12](ADR-12-autenticacion-multirol-bcrypt-rbac.md):* Autenticación multirol con sesiones, BCrypt y RBAC. Amplía ADR-12: pasa de cinco a seis roles; la sesión, BCrypt y el RBAC del monolito siguen vigentes.
   - *[ADR-13](ADR-13-observabilidad-local-actuator-prometheus.md):* Observabilidad local con Actuator. El microservicio aplica la misma política: `/actuator/health` público y el resto de Actuator para `ADMIN`.
-  - *ADR-17 (reservado en #82, en redacción en #100):* Autenticación entre servicios y de los usuarios en los microservicios. Fija el mecanismo del token de acceso.
-  - *ADR-18 (reservado en #82, en redacción en #100):* Acceso del frontend a los servicios mediante un proxy de entrada. Fija la ruta por la que el dashboard llega al microservicio.
+  - *[ADR-17](ADR-17-autenticacion-entre-servicios.md):* Autenticación entre servicios y usuarios de microservicios; el flujo de tokens queda pendiente de concretar.
+  - *[ADR-18](ADR-18-proxy-entrada-servicios.md):* Proxy de entrada para el acceso del dashboard al microservicio.
   - *[ADR-34](ADR-34-catalogo-esquema-eventos-auditoria.md):* Catálogo y esquema de los eventos de auditoría. Incluye `UserRoleChanged` y el rol del actor en cada evento.
   - *[ADR-36](ADR-36-base-datos-auditoria-solo-insercion.md):* Base de datos de auditoría de solo inserción. Los datos que protege esta autorización.
 

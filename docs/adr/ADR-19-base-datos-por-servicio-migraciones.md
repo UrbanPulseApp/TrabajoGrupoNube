@@ -1,0 +1,69 @@
+# ADR-19: Base de datos por servicio y gestión del esquema
+
+- **Asunto (Issue):**
+  F4 y F5 deben tener persistencia independiente. Compartir tablas, claves foráneas o ciclos de migración entre servicios acoplaría su evolución y permitiría que un servicio dependiera directamente del esquema de otro.
+
+- **Decisión (Decision):**
+  - Mantener la base PostgreSQL del monolito y añadir para el desarrollo local una instancia/contenedor PostgreSQL independiente para F4 y otra para F5, cada una con persistencia y credenciales propias.
+  - Cada servicio es propietario exclusivo de su base y de sus migraciones versionadas. El mecanismo concreto de migración se elegirá por servicio antes de implementar.
+  - F4/F5 pueden guardar referencias opacas como `incidentId`, pero no se crean claves foráneas ni consultas directas entre sus bases y la del monolito.
+  - La topología de producción queda por validar; esta decisión fija el aislamiento de datos, no el proveedor ni la ubicación final de las bases.
+
+- **Estado (Status):**
+  Aceptada.
+
+- **Grupo (Group):**
+  Datos / Arquitectura de persistencia.
+
+- **Supuestos (Assumptions):**
+  - PostgreSQL es una tecnología ya utilizada por el monolito y puede reutilizarse en F4/F5.
+  - El aislamiento lógico y el control independiente del esquema son necesarios aunque los servicios compartan host en un entorno local.
+  - Cada servicio puede desplegar cambios de esquema de manera coordinada con su propio ciclo de versión.
+
+- **Restricciones (Constraints):**
+  - Cada servicio solo usa su propia base; el monolito conserva la autoridad sobre `Incident`.
+  - No compartir entidades JPA, repositorios, credenciales ni claves foráneas entre bases.
+  - Versionar y probar las migraciones de cada servicio; no usar una actualización automática global para modificar esquemas de varios servicios.
+  - Guardar credenciales fuera del repositorio y definir persistencia/volúmenes independientes en el entorno local.
+  - No implica mover o duplicar datos operativos del monolito ni decidir aquí la topología de producción.
+
+- **Posiciones (Positions):**
+  1. **Contenedor PostgreSQL independiente por servicio y migraciones versionadas propiedad de cada servicio (Seleccionada):** ofrece mayor aislamiento operativo y ciclos de despliegue separados; consume más recursos y configuración local.
+  2. **Una instancia PostgreSQL compartida con una base lógica independiente por servicio:** reduce consumo local y conserva separación de datos, pero mantiene un punto común de fallo y menos aislamiento operativo.
+  3. **Una base compartida y esquemas/tablas de varios servicios:** simplifica el arranque, pero permite acoplamiento por consultas y cambios de esquema; rechazada.
+
+- **Argumento (Argument):**
+  Instancias y credenciales independientes hacen explícita la propiedad de datos de cada servicio y reducen el riesgo de que una migración o consulta afecte al dominio de otro. Versionar las migraciones permite reconstruir y revisar cada esquema sin compartir una secuencia global.
+
+- **Implicaciones (Implications):**
+  - Añadir a Compose las bases de F4/F5 con volúmenes y secretos propios, manteniendo separada la base actual del monolito.
+  - Probar migraciones e inicialización por servicio con bases de test aisladas siguiendo ADR-14.
+  - F4/F5 coordinan el diseño y la herramienta de migraciones con sus ADR de persistencia, sin introducir referencias relacionales cruzadas.
+  - En producción se validarán topología, copias de seguridad, secretos y operación por separado.
+
+- **Decisiones relacionadas (Related decisions):**
+  - [D-ARQ-04](../design-docs/documento-diseno.md#d-arq-04-base-de-datos-por-servicio-y-gestión-del-esquema): aislamiento y propiedad del esquema.
+  - [ADR-03](ADR-03-persistencia-postgresql-docker-jpa.md): PostgreSQL/JPA continúa vigente para el monolito.
+  - [ADR-14](ADR-14-aislamiento-base-datos-tests.md): aislamiento de datos de tests, replicado por servicio.
+  - [ADR-30](ADR-30-base-datos-contexto-externo-modelo-normalizado.md): base y modelo propios de F4.
+  - [ADR-36](ADR-36-base-datos-auditoria-solo-insercion.md): base propia de F5.
+  - [ADR-10](ADR-10-estandarizacion-identificadores-uuid-idor.md): UUID opaco como referencia entre servicios, sin convertirlo en FK compartida.
+
+- **Requisitos relacionados (Related requirements):**
+  - **D-ARQ-04:** base de datos por servicio y evolución del esquema.
+  - **F4/F5:** persistencia independiente.
+  - **RA2:** referencias UUID entre servicios sin bases compartidas.
+
+- **Artefactos relacionados (Related artifacts):**
+  - `docker-compose.yml`, configuración de conexión y volúmenes independientes de F4/F5.
+  - Migraciones versionadas propias de cada servicio.
+  - Configuración de test aislada para cada base.
+
+- **Principios relacionados (Related principles):**
+  - **Base de datos por servicio:** cada servicio es dueño exclusivo de sus datos.
+  - **Bajo acoplamiento:** comunicación por contratos, no por consultas cruzadas.
+  - **Configuración externalizada:** credenciales y topología fuera del código.
+
+- **Notas (Notes):**
+  Registrado en la Issue #100. Decisión de origen: [D-ARQ-04](../design-docs/documento-diseno.md#d-arq-04-base-de-datos-por-servicio-y-gestión-del-esquema), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
+  No se elige aún una herramienta de migraciones ni la topología de producción; deben validarse antes de implementar.

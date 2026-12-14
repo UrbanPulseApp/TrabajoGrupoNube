@@ -55,7 +55,7 @@
   - *[ADR-23](ADR-23-alcance-dashboard-vista-por-rol.md):* Alcance del dashboard y vista por rol. El panel es el principal consumidor de este mapa.
   - *[ADR-25](ADR-25-reporte-ciudadano-incidencia-normalizada.md):* Modelo de reporte ciudadano frente a incidencia normalizada. Origen de `reportCount` en el DTO del mapa.
   - *[ADR-27](ADR-27-fusion-separacion-incidencias.md):* Fusionar y separar incidencias. El mapa excluye `MERGED` por defecto.
-  - *ADR-20 (reservado en #82, en redacción en #100):* Formato común de paginación y endpoints afectados. Recoge `GET /api/incidents/map` como excepción a la paginación común.
+  - *[ADR-20](ADR-20-formato-comun-paginacion.md):* Formato común de paginación; recoge `GET /api/incidents/map` como excepción por bbox y truncamiento.
 
 - **Requisitos relacionados (Related requirements):** 
   - **F1:** Dashboard con un mapa que incluya, al menos, las incidencias.

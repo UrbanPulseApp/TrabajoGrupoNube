@@ -48,6 +48,7 @@
   - *ADR-06:* Manejador global de excepciones de la API (`ApiError` y `X-Request-ID`).
   - *ADR-10:* Estandarización de identificadores UUID.
   - *ADR-13:* Observabilidad local restringida al perfil `k6` (rutas de Actuator protegidas por rol; Issue #71).
+  - *[ADR-17](ADR-17-autenticacion-entre-servicios.md):* Autenticación entre servicios y usuarios de microservicios; amplía el modelo sin sustituir la sesión del monolito.
   - *[ADR-37](ADR-37-rol-auditor-autorizacion-microservicio.md):* Rol AUDITOR y autorización en el microservicio (amplía el RBAC a seis roles).
 
 - **Requisitos relacionados (Related requirements):** 
