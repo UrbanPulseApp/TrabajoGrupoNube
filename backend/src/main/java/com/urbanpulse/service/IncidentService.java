@@ -55,19 +55,22 @@ public class IncidentService {
     private final UrbanContextRepository urbanContextRepository;
     private final UrbanContextMapper urbanContextMapper;
     private final UrbanAssetRepository urbanAssetRepository;
+    private final CurrentUserProvider currentUserProvider;
 
     public IncidentService(IncidentRepository incidentRepository,
                            StatusChangeRepository statusChangeRepository,
                            ExternalContextService externalContextService,
                            UrbanContextRepository urbanContextRepository,
                            UrbanContextMapper urbanContextMapper,
-                           UrbanAssetRepository urbanAssetRepository) {
+                           UrbanAssetRepository urbanAssetRepository,
+                           CurrentUserProvider currentUserProvider) {
         this.incidentRepository = incidentRepository;
         this.statusChangeRepository = statusChangeRepository;
         this.externalContextService = externalContextService;
         this.urbanContextRepository = urbanContextRepository;
         this.urbanContextMapper = urbanContextMapper;
         this.urbanAssetRepository = urbanAssetRepository;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @Transactional
@@ -94,6 +97,7 @@ public class IncidentService {
         initialChange.setNewStatus(IncidentStatus.REPORTED);
         initialChange.setReason("Incidencia registrada");
         initialChange.setChangedAt(savedIncident.getCreatedAt());
+        initialChange.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
         statusChangeRepository.save(initialChange);
 
         // RF21, RF22, RF23, RF26: Captura de contexto urbano con degradación controlada
@@ -178,6 +182,7 @@ public class IncidentService {
         change.setNewStatus(target);
         change.setReason(StringUtils.hasText(request.getReason()) ? request.getReason().trim() : null);
         change.setChangedAt(LocalDateTime.now());
+        change.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
         statusChangeRepository.save(change);
         return mapToResponse(saved);
     }
