@@ -19,18 +19,18 @@ Validación del [documento de diseño](documento-diseno.md) de la iteración 2, 
 
 ## 2. Estado final de las decisiones
 
-| Decisiones | Sección | Estado final | Cambios pedidos | ADR reservado en #82 |
+| Decisiones | Sección | Estado final | Cambios pedidos | ADR |
 |---|---|---|---|---|
-| D-ARQ-01 a D-ARQ-05 | 6.1 | Aceptada | Ninguno | Pendiente (fase B) |
-| D-F1-01 a D-F1-03 | 6.2 | Aceptada | Ninguno | Pendiente (fase B) |
-| D-F2-01 a D-F2-03 | 6.3 | Aceptada | Ninguno | Pendiente (fase B) |
-| D-F3-01 a D-F3-05 | 6.4 | Aceptada | Ninguno | Pendiente (fase B) |
-| D-F4-01 a D-F4-07 | 6.5 | Aceptada | Ninguno | Pendiente (fase B) |
-| D-F5-01 a D-F5-06 | 6.6 | Aceptada | Ninguno | Pendiente (fase B) |
-| D-RA1-01 | 6.7 | Aceptada | Ninguno | Pendiente (fase B) |
-| D-RA2-01 a D-RA2-02 | 6.8 | Aceptada | Ninguno | Pendiente (fase B) |
-| D-RA3-01 a D-RA3-02 | 6.9 | Aceptada | Ninguno | Pendiente (fase B) |
-| D-RA4-01 a D-RA4-02 | 6.10 | Aceptada | Ninguno | Pendiente (fase B) |
+| D-ARQ-01 a D-ARQ-05 | 6.1 | Aceptada | Ninguno | ADR-16 a ADR-19 (D-ARQ-05 no requiere) |
+| D-F1-01 a D-F1-03 | 6.2 | Aceptada | Ninguno | ADR-23 y ADR-24 (D-F1-02 no requiere) |
+| D-F2-01 a D-F2-03 | 6.3 | Aceptada | Ninguno | ADR-15 (D-F2-02 y D-F2-03 no requieren) |
+| D-F3-01 a D-F3-05 | 6.4 | Aceptada | Ninguno | ADR-25 a ADR-27 (D-F3-04 y D-F3-05 no requieren) |
+| D-F4-01 a D-F4-07 | 6.5 | Aceptada | Ninguno | ADR-28 a ADR-33 (D-F4-04 no requiere) |
+| D-F5-01 a D-F5-06 | 6.6 | Aceptada | Ninguno | ADR-34 a ADR-37 (D-F5-04 y D-F5-06 no requieren) |
+| D-RA1-01 | 6.7 | Aceptada | Ninguno | ADR-20 |
+| D-RA2-01 a D-RA2-02 | 6.8 | Aceptada | Ninguno | ADR-21 (D-RA2-01 no requiere) |
+| D-RA3-01 a D-RA3-02 | 6.9 | Aceptada | Ninguno | ADR-22 (D-RA3-02 no requiere) |
+| D-RA4-01 a D-RA4-02 | 6.10 | Aceptada | Ninguno | No requieren; amplían ADR-13 |
 
 La columna "¿Requiere ADR?" de la sección 8 del documento indica qué decisiones se convierten en ADR.
 

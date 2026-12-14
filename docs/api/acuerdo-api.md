@@ -37,12 +37,12 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN` y `ANALYST`. El 
 
 | Operación | Permiso |
 |---|---|
-| Listar/consultar incidencias, contexto urbano, duplicados, historial y descargar evidencias | Público |
+| Listar/consultar incidencias, mapa, contexto urbano, duplicados, historial y descargar evidencias | Público |
 | Registrar incidencias y subir evidencias | `CITIZEN`, `OPERATOR`, `ADMIN` |
 | Cambiar estado de una incidencia | `OPERATOR`, `ADMIN` |
 | Crear asignaciones | `OPERATOR`, `ADMIN` |
 | Listar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
-| Cerrar o cancelar asignaciones | `OPERATOR`, `ADMIN` |
+| Cerrar o cancelar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Consultar indicadores analíticos y métricas territoriales | `OPERATOR`, `ADMIN`, `ANALYST` |
 | Crear cuentas con roles municipales | `ADMIN` |
 | Consultar, crear y marcar notificaciones | Sesión iniciada (cualquier rol) |
@@ -55,6 +55,7 @@ Las respuestas públicas no incluyen correos, contraseñas ni el identificador d
 |---|---|
 | `POST /api/incidents` | Registra una incidencia en `REPORTED`, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
 | `GET /api/incidents` | Lista con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. |
+| `GET /api/incidents/map` | Devuelve las incidencias situadas dentro de un área para pintarlas en el mapa. |
 | `GET /api/incidents/duplicates` | Detecta posibles incidencias duplicadas en un radio (metros) por coordenadas y categoría. |
 | `GET /api/incidents/{id}` | Consulta el detalle de la incidencia. |
 | `GET /api/incidents/{id}/context` | Consulta el contexto urbano enriquecido (barrio, distrito, clima, tráfico, observaciones y activos físicos cercanos). |
@@ -62,6 +63,7 @@ Las respuestas públicas no incluyen correos, contraseñas ni el identificador d
 | `GET /api/incidents/{id}/status-changes` | Devuelve el historial cronológico. |
 
 Ejemplo de listado: `GET /api/incidents?status=REPORTED&q=farola&page=0&size=10&sort=-createdAt`.
+Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&limit=1000`. Los cuatro límites geográficos son obligatorios y `limit` es opcional (1-5000, por defecto 5000); los valores no válidos devuelven `400`. La respuesta es una lista sin paginar, de la más reciente a la más antigua, con `id`, `title`, `description`, `category`, `status`, `createdAt`, `latitude` y `longitude`. Si hay más incidencias que `limit`, se devuelven las más recientes sin avisar del recorte; [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) cambia esta respuesta en la iteración 2 ([#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)).
 Ejemplo de duplicados: `GET /api/incidents/duplicates?latitude=36.7185&longitude=-4.4205&category=CALZADA&radiusMeters=50`. El cálculo (prefiltrado por *bounding box* y distancia Haversine) se justifica en [ADR-11](../adr/ADR-11-deteccion-preventiva-incidencias-duplicadas.md).
 
 El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason` es obligatorio para `REJECTED`. Transiciones admitidas: `REPORTED → VALIDATED/REJECTED`, `VALIDATED → ASSIGNED/REJECTED`, `ASSIGNED → IN_PROGRESS/VALIDATED`, `IN_PROGRESS → RESOLVED`, `RESOLVED → CLOSED/REOPENED` y `REOPENED → ASSIGNED/IN_PROGRESS`.
@@ -194,7 +196,7 @@ Ejemplo de error de validación:
 
 * En las **respuestas de error**, el backend genera un identificador (UUID) y lo devuelve tanto en la cabecera `X-Request-ID` como en el campo `requestId` del cuerpo `ApiError`.
 * Este identificador se genera en `GlobalExceptionHandler` (errores de aplicación) y en `SecurityConfiguration` (errores de seguridad 401/403).
-* No existe un interceptor o filtro que añada `X-Request-ID` a las respuestas correctas (2xx) ni correlación del mismo valor en los logs.
+* No existe un interceptor o filtro que añada `X-Request-ID` a las respuestas correctas (2xx) ni correlación del mismo valor en los logs. [ADR-21](../adr/ADR-21-identificador-correlacion-peticiones.md) lo amplía en la iteración 2 ([#112](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/112)).
 
 ```
 HTTP/1.1 422 Unprocessable Entity
@@ -220,14 +222,15 @@ Los listados se paginan con `page` (base 0, por defecto 0) y `size` (1-100, por 
   "content": [
     { "id": "b3f1c2a4-1e2d-4c5b-8a9f-0d1e2f3a4b5c", "title": "Semáforo averiado", "status": "VALIDATED" }
   ],
-  "page": 0,
+  "number": 0,
   "size": 10,
   "totalElements": 135,
   "totalPages": 14
 }
 ```
 
-* La paginación aplica únicamente al listado de incidencias (`GET /api/incidents`). Otros listados (notificaciones, asignaciones y metadatos de adjuntos) devuelven colecciones completas sin paginar.
+* El ejemplo muestra los campos principales: la página actual se devuelve en `number`, aunque el parámetro de la petición se llame `page`.
+* La paginación aplica únicamente al listado de incidencias (`GET /api/incidents`). Otros listados (notificaciones, asignaciones y metadatos de adjuntos) devuelven colecciones completas sin paginar, y el mapa se limita por área y por `limit`. [ADR-20](../adr/ADR-20-formato-comun-paginacion.md) fija qué listados pasan a este formato en la iteración 2 ([#113](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/113)).
 
 ## 14. Estructura de respuestas (DTOs)
 

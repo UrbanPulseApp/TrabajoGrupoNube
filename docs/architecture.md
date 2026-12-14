@@ -2,9 +2,10 @@
 
 ## Visión General
 
-UrbanPulse está diseñado como una **aplicación monolítica modular** basada en una arquitectura en capas (Layered Architecture). El sistema se divide en un Backend REST desarrollado en Java con Spring Boot, un Frontend Single Page Application (SPA) en React y una base de datos relacional PostgreSQL ejecutada en Docker Compose.
+UrbanPulse evoluciona de un monolito modular a un **monolito más microservicios**. Este documento distingue dos arquitecturas:
 
-> **Nota sobre el alcance:** esta documentación describe la **versión inicial funcional (MVP)**. El backend y el frontend se ejecutan fuera de contenedores; solo PostgreSQL está contenerizada.
+- **Implementada:** un **monolito modular** en capas (Layered Architecture), con un Backend REST en Java con Spring Boot, un Frontend Single Page Application (SPA) en React y una base de datos relacional PostgreSQL ejecutada en Docker Compose. El backend y el frontend se ejecutan fuera de contenedores; de la aplicación solo PostgreSQL está contenerizada. La describen las secciones siguientes.
+- **Aceptada para la iteración 2:** el monolito se mantiene como núcleo de incidencias y se añaden un microservicio de contexto externo y otro de auditoría. La resume la sección [Arquitectura de la iteración 2](#arquitectura-de-la-iteración-2) y se implementa en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 
 ---
 
@@ -19,6 +20,7 @@ UrbanPulse está diseñado como una **aplicación monolítica modular** basada e
 | **Base de Datos** | PostgreSQL 16 | Persistencia relacional de usuarios, incidencias, asignaciones, adjuntos, notificaciones y roles. |
 | **Seguridad** | Spring Security | Autenticación, autorización por rol, contraseñas con BCrypt, sesiones `HttpOnly` y protección CSRF ([ADR-12](adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)); identificadores `UUID` opacos contra IDOR ([ADR-10](adr/ADR-10-estandarizacion-identificadores-uuid-idor.md)). |
 | **Documentación de la API** | springdoc-openapi (OpenAPI 3 / Swagger UI) | Genera y expone la especificación OpenAPI del contrato REST. |
+| **Evidencias** | Cloudinary (SDK de Java) y disco local | Imágenes nuevas en Cloudinary, con reserva de cupo y conciliación de cargas fallidas; PDF y adjuntos antiguos en disco ([ADR-15](adr/ADR-15-imagenes-incidencias-cloudinary.md) y [ADR-07](adr/ADR-07-almacenamiento-adjuntos-evidencias.md)). |
 | **Integraciones Externas** | Adapter Pattern | Comunicación resiliente con servicios de geolocalización y entorno urbano (clima, tráfico). |
 | **Observabilidad** | Spring Boot Actuator + Micrometer Prometheus | `health` público en todos los entornos; métricas para Prometheus y Grafana solo con el perfil local `k6` ([ADR-13](adr/ADR-13-observabilidad-local-actuator-prometheus.md)). |
 
@@ -31,7 +33,7 @@ El backend sigue una separación clara por responsabilidades:
 - **`controller`** — exponen los endpoints REST y delegan en los servicios.
 - **`service`** — contienen la lógica de negocio y orquestan las operaciones.
 - **`repository`** — acceden a la base de datos mediante Spring Data JPA.
-- **`entity`** — entidades de persistencia del dominio (`Incident`, `User`, `Assignment`, `Attachment`, `StatusChange`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
+- **`entity`** — entidades de persistencia del dominio (`Incident`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
 - **`dto`** — objetos de transferencia que desacoplan la API de las entidades.
 - **`exception`** — manejo centralizado de errores mediante `@RestControllerAdvice` y el DTO `ApiError`.
 - **`external`** — integraciones con fuentes externas mediante el patrón Adapter.
@@ -46,9 +48,30 @@ Siguen una **degradación controlada**: si una fuente externa falla o no está d
 
 ---
 
+## Arquitectura de la iteración 2
+
+El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, solo está implementado el almacenamiento de imágenes en Cloudinary; el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
+
+| Elemento | Responsabilidad | Datos propios | Decisiones |
+|-|-|-|-|
+| **Monolito (núcleo)** | Dominio de incidencias, reportes ciudadanos, usuarios y sesión. Emite los tokens y publica los eventos de dominio. | PostgreSQL actual, con la tabla de salida `outbox_events` | [ADR-02](adr/ADR-02-uso-springboot-api-rest-backend.md), [ADR-25](adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md) y [ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md) |
+| **Microservicio de contexto externo (F4)** | Extrae y normaliza datos de Open Data Málaga y AEMET y los sirve al monolito. | PostgreSQL propio | [ADR-28](adr/ADR-28-datasets-open-data-malaga.md) a [ADR-33](adr/ADR-33-degradacion-controlada-contexto-externo.md) |
+| **Microservicio de auditoría (F5)** | Recibe los eventos y ofrece su consulta a `AUDITOR` y `ADMIN`. | PostgreSQL propio, de solo inserción | [ADR-34](adr/ADR-34-catalogo-esquema-eventos-auditoria.md) a [ADR-37](adr/ADR-37-rol-auditor-autorizacion-microservicio.md) |
+| **Broker** | Entrega durable de los eventos del monolito a la auditoría. Tecnología por acordar en [#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109). | Colas persistentes | [ADR-16](adr/ADR-16-estilo-comunicacion-servicios.md) |
+| **Proxy de entrada** | Enruta por prefijo las peticiones del frontend, sin lógica de negocio. Tecnología por acordar en [#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109). | Ninguno | [ADR-18](adr/ADR-18-proxy-entrada-servicios.md) |
+
+Reglas comunes a todos los servicios:
+
+- **Comunicación:** REST síncrono del monolito a F4 y eventos hacia F5. La caída de F4, F5 o el broker no impide registrar ni gestionar incidencias ([ADR-16](adr/ADR-16-estilo-comunicacion-servicios.md) y [ADR-22](adr/ADR-22-patrones-resiliencia-componentes.md)).
+- **Datos:** una base de datos por servicio, sin consultas ni claves foráneas cruzadas, y con migraciones versionadas ([ADR-19](adr/ADR-19-base-datos-por-servicio-migraciones.md)). Las referencias entre servicios usan el `UUID` de la incidencia.
+- **Seguridad:** la sesión permanece en el monolito y cada microservicio valida tokens firmados y autoriza sus recursos ([ADR-17](adr/ADR-17-autenticacion-entre-servicios.md)).
+- **API:** paginación común en los listados masivos ([ADR-20](adr/ADR-20-formato-comun-paginacion.md)) y `X-Request-ID` propagado en respuestas, llamadas, eventos y logs ([ADR-21](adr/ADR-21-identificador-correlacion-peticiones.md)).
+
+---
+
 ## Diagramas C4 y Decisiones de Arquitectura
 
-- [**Diagramas de Arquitectura C4**](diagrama-C4/): vistas detalladas de Contexto (Nivel 1), Contenedores (Nivel 2) y Componentes (Nivel 3).
+- [**Diagramas de Arquitectura C4**](diagrama-C4/README.md): vistas de Contexto (Nivel 1), Contenedores (Nivel 2, implementado y aceptado para la iteración 2) y Componentes (Nivel 3).
 - [**Acuerdo y Diseño de API REST**](api/acuerdo-api.md): especificación de endpoints, códigos HTTP y estructura de respuesta.
-- [**Registro de Decisiones de Arquitectura (ADRs)**](adr/)
-- [**Documento de Diseño**](design-docs/): propuesta en curso (iteración 2: paso a monolito + microservicios). Esta página describe el sistema implementado; se actualizará cuando se implementen las decisiones aceptadas.
+- [**Registro de Decisiones de Arquitectura (ADRs)**](adr/README.md): índice con el estado y el origen de cada decisión.
+- [**Documento de Diseño**](design-docs/): diseño de la iteración 2, aprobado por el cliente, y acta de validación. Cada PR que implemente una decisión actualiza esta página y mueve lo que corresponda a la arquitectura implementada.

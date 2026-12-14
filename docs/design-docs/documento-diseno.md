@@ -110,7 +110,7 @@ Estos SLOs se aplican a pruebas reproducibles de la iteración. No se fija dispo
 
 ## 5. Arquitectura actual y dependencias
 
-- **C4 vigente:** [diagramas C4](../diagrama-C4/) (niveles 1 a 3): navegador, SPA React, API Spring Boot y PostgreSQL. El nivel 2 todavía describe la arquitectura implementada, no los microservicios propuestos.
+- **C4 vigente:** [diagramas C4](../diagrama-C4/) (niveles 1 a 3): navegador, SPA React, API Spring Boot y PostgreSQL. El nivel 2 vigente describe la arquitectura implementada; los microservicios están en un diagrama aparte (7.1).
 - **Flujo actual:** el frontend usa la API REST del monolito y una sesión HTTP. El monolito contiene el dominio de incidencias, usuarios, asignaciones, adjuntos, notificaciones, cambios de estado y contexto urbano, persistidos en PostgreSQL. El contexto se obtiene de adaptadores mock; el histórico GECOR se lee de un CSV local. No existen llamadas entre microservicios ni broker.
 - **Dependencias y restricciones:** Java 11, Spring Boot 2.6, Spring Security, Spring Data JPA/Hibernate, PostgreSQL 16, React + Vite y Docker Compose. La autenticación actual es por sesión con cookie `HttpOnly`, CSRF y RBAC (ADR-12); la API usa DTOs y UUID (ADR-10). El contrato vigente es [acuerdo-api.md](../api/acuerdo-api.md). Las propuestas de F4/F5 añaden servicios con bases propias, sin cambiar la propiedad del dominio de incidencias en el monolito.
 
@@ -1232,7 +1232,7 @@ No se añaden endpoints de negocio ni tablas. Cada servicio expone health/readin
 ### 7.1. Diagramas C4
 
 - **Contexto (nivel 1):** los actores y objetivo del sistema se mantienen; F4/F5 y el camino de acceso son contenedores/componentes propuestos para la iteración 2.
-- **Contenedores (nivel 2):** el nivel 1 no cambia; la propuesta de iteración 2 se recoge en [C4 nivel 2: propuesta](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.drawio) y su [exportación PNG](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.png). Distingue el monolito actual de F4/F5 propuestos; no sustituye el C4 vigente ni da por cerrados el broker, proxy o motor de F4.
+- **Contenedores (nivel 2):** el nivel 1 no cambia; la arquitectura aceptada para la iteración 2 se recoge en [C4 nivel 2: iteración 2](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.drawio) y su [exportación PNG](../diagrama-C4/C4_nivel2/c4-nivel2-iteracion2-propuesta.png). Distingue lo implementado de lo que falta por implementar; no sustituye el C4 vigente ni da por cerrados el broker, el proxy o el motor de F4.
 - **Componentes (nivel 3):** no se añade un diagrama en esta propuesta; los contratos y decisiones por servicio se describen en 6.1 y 6.5 a 6.9.
 
 Guarda los diagramas editables (`.drawio`) junto a su `.png` en `docs/diagrama-C4/`.
@@ -1392,15 +1392,9 @@ Se completa tras la validación: un enlace por cada ADR creado a partir de una d
 | [D-RA2-02](#d-ra2-02-identificador-de-correlación-en-respuestas-y-logs) | [ADR-21](../adr/ADR-21-identificador-correlacion-peticiones.md) |
 | [D-RA3-01](#d-ra3-01-patrones-de-resiliencia-por-componente) | [ADR-22](../adr/ADR-22-patrones-resiliencia-componentes.md) |
 
-### 8.2. Reserva propuesta para la issue #82
+### 8.2. Numeración de los ADR
 
-Las reservas se realizan antes de convertir propuestas aceptadas en ADR. Propuesta de Mario para confirmar y registrar en [#82](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/82):
-
-| Número propuesto | Decisión | Relación con ADR existente | Estado |
-|---|---|---|---|
-| ADR-15 | Imágenes de incidencias en Cloudinary y transición de adjuntos (D-F2-01) | Amplía ADR-07 para nuevas imágenes; mantiene legado/PDF | Pendiente de confirmar en #82 |
-
-D-RA4-01/02 amplían ADR-13 y no requieren número nuevo mientras no cambie su decisión de seguridad. No crear ADR-15 ni enlazarlo como aceptado antes de validar el diseño con el cliente.
+Los números ADR-15 a ADR-37 se reservaron en [#82](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/82) y ya están todos registrados. El [índice de ADR](../adr/README.md) recoge su estado y el siguiente número libre. D-RA4-01 y D-RA4-02 amplían ADR-13 y no requieren número nuevo mientras no cambie su decisión de seguridad.
 
 ## 9. Plan de implementación e hitos
 
