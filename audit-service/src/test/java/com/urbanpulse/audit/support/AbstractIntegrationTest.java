@@ -40,6 +40,9 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", () -> APP_DB_USER);
         registry.add("spring.datasource.password", () -> APP_DB_PASSWORD);
+        // Migrations run as the schema owner, as in every other environment.
+        registry.add("spring.flyway.user", () -> OWNER_DB_USER);
+        registry.add("spring.flyway.password", () -> OWNER_DB_PASSWORD);
 
         registry.add("spring.rabbitmq.host", RABBIT::getHost);
         registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);

@@ -46,6 +46,12 @@
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
 
+        <!-- Schema migrations (plain SQL only; tool pending decision in #110) -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+
         <!-- Messaging (RabbitMQ) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
