@@ -27,6 +27,12 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Versioned schema migrations (ADR-19); version managed by the Spring Boot parent -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+
         <!-- Documentación OpenAPI / Swagger UI compatible con Spring Boot 2 -->
         <dependency>
             <groupId>org.springdoc</groupId>
