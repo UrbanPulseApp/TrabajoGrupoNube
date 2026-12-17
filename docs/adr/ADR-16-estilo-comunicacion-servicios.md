@@ -64,3 +64,9 @@
 - **Notas (Notes):**
   Registrado en la Issue #100. Decisión de origen: [D-ARQ-01](../design-docs/documento-diseno.md#d-arq-01-estilo-de-comunicación-entre-servicios), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
   RabbitMQ se mantiene como candidata en la propuesta de F5; su selección final queda pendiente de coordinación.
+
+  **Nota de implementación (Issue #109): broker seleccionado.**
+  - **RabbitMQ 4** (`rabbitmq:4-management`), propuesto por el responsable de F5 en #109; la PR de #109 lo somete a revisión del equipo. Cubre lo que pide ADR-35: colas duraderas, mensajes persistentes, confirmación manual y cola de cartas muertas (DLX) nativa. Se descarta Kafka: añade más infraestructura y está pensado para volúmenes y retención de eventos que el proyecto no necesita.
+  - **Topología:** los *exchanges* de tipo *topic* `urbanpulse.incident-events` y `urbanpulse.user-events`, sus colas y la DLX los declaran el monolito y audit-service al arrancar; Compose solo levanta el broker.
+  - **Compose:** servicio `rabbitmq` en los perfiles `audit` y `full`, con volumen propio (los mensajes persistentes sobreviven a un reinicio), puertos solo en `127.0.0.1` (5672 AMQP y 15672 consola) y usuario `RABBIT_USER`. El usuario `guest` de RabbitMQ solo admite conexiones locales al contenedor, así que no sirve para los servicios.
+  - El monolito no depende del broker para arrancar: el *outbox* guarda los eventos mientras no esté disponible (ADR-35, RA3).
