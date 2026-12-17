@@ -3,6 +3,7 @@ package com.urbanpulse.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.urbanpulse.dto.ApiError;
 import com.urbanpulse.service.UserService;
+import com.urbanpulse.tracing.RequestId;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,7 +27,6 @@ import org.springframework.security.web.context.SecurityContextRepository;
 
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.UUID;
 
 @Configuration
 @EnableWebSecurity
@@ -151,7 +151,8 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
     private void writeSecurityError(javax.servlet.http.HttpServletRequest request,
                                     HttpServletResponse response, HttpStatus status,
                                     String code, String title, String detail) throws IOException {
-        String requestId = UUID.randomUUID().toString();
+        // Same id as the response header set by RequestIdFilter (ADR-21).
+        String requestId = RequestId.from(request);
         ApiError error = new ApiError();
         error.setType("https://api.urbanpulse.com/problems/" + code.toLowerCase());
         error.setTitle(title);
@@ -162,7 +163,7 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
         error.setRequestId(requestId);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setHeader("X-Request-ID", requestId);
+        response.setHeader(RequestId.HEADER, requestId);
         objectMapper.writeValue(response.getOutputStream(), error);
     }
 }

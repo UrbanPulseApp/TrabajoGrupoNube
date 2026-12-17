@@ -3,7 +3,6 @@ package com.urbanpulse.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
-import java.util.UUID;
 
 // Contrato unificado de error de la API (ver ADR-005 y docs/api/acuerdo-api.md).
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -83,11 +82,6 @@ public class ApiError {
 
     public void setErrors(List<FieldError> errors) {
         this.errors = errors;
-    }
-
-    // Genera un requestId de trazabilidad si el llamante no lo aporta.
-    public static String newRequestId() {
-        return UUID.randomUUID().toString();
     }
 
     // Detalle de un campo concreto que falló la validación.
