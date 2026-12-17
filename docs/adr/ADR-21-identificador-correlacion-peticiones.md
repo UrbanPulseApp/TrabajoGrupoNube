@@ -66,3 +66,13 @@
 - **Notas (Notes):**
   Registrado en la Issue #100. Decisión de origen: [D-RA2-02](../design-docs/documento-diseno.md#d-ra2-02-identificador-de-correlación-en-respuestas-y-logs), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
   El formato/longitud de IDs de entrada y la estructura de logs se coordinan con RA4 antes de la implementación.
+
+  **Nota de implementación (Issue #112, monolito):**
+  - **Formato aceptado:** `^[A-Za-z0-9._-]{1,64}$`, el mismo que ya usa audit-service. Cubre UUID e IDs de proxies o de k6, y deja fuera saltos de línea, espacios y cadenas largas (inyección en cabeceras y logs). Un valor no válido no da error: se sustituye por un UUID nuevo.
+  - **Dónde se resuelve:** `RequestIdFilter` (`com.urbanpulse.tracing`), primer filtro de la cadena (`Ordered.HIGHEST_PRECEDENCE`), antes de Spring Security, para que también los 401/403 lleven el mismo valor. Pone la cabecera antes de ejecutar el resto de la cadena, porque cuando el cuerpo empieza a escribirse ya no se pueden añadir cabeceras.
+  - **Dónde queda disponible:** en la cabecera de la respuesta, en un atributo de la petición (`RequestId.from(request)`) y en el MDC con la clave `requestId` (`RequestId.current()`). El MDC se limpia al terminar la petición, porque los hilos del servidor se reutilizan.
+  - **Errores:** `GlobalExceptionHandler` y los manejadores 401/403 de `SecurityConfiguration` reutilizan ese valor en lugar de generar otro, así que `ApiError.requestId` coincide con la cabecera.
+  - **Llamadas salientes:** un `RestTemplateCustomizer` añade `RequestIdPropagationInterceptor` a todo `RestTemplate` creado con `RestTemplateBuilder`. El cliente de F4 (#127) debe crearse así para reenviar la cabecera sin código adicional.
+  - **Eventos:** el *outbox* de F5 (#115) copia `RequestId.current()` en `correlationId`. Fuera de una petición (tareas programadas) el valor está vacío.
+  - **Logs:** `logging.pattern.level` añade `[requestId=...]` a cada línea. Es un formato provisional de texto; el formato JSON definitivo lo fija RA4 (#133) reutilizando la clave `requestId` del MDC.
+  - **Microservicios:** cada servicio replica el filtro con este mismo contrato (cabecera, patrón, clave de MDC) en vez de compartir una librería común, para no acoplar sus builds. Se aplica en audit-service y en el servicio de contexto cuando se integren en `main`.

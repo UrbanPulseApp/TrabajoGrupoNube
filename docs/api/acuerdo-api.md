@@ -196,9 +196,21 @@ Ejemplo de error de validación:
 
 ## 12. Identificador de petición (X-Request-ID)
 
-* En las **respuestas de error**, el backend genera un identificador (UUID) y lo devuelve tanto en la cabecera `X-Request-ID` como en el campo `requestId` del cuerpo `ApiError`.
-* Este identificador se genera en `GlobalExceptionHandler` (errores de aplicación) y en `SecurityConfiguration` (errores de seguridad 401/403).
-* No existe un interceptor o filtro que añada `X-Request-ID` a las respuestas correctas (2xx) ni correlación del mismo valor en los logs. [ADR-21](../adr/ADR-21-identificador-correlacion-peticiones.md) lo amplía en la iteración 2 ([#112](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/112)).
+Identifica una **petición** (no una incidencia ni un evento) y sirve para seguirla en respuestas, llamadas entre servicios, eventos y logs ([ADR-21](../adr/ADR-21-identificador-correlacion-peticiones.md), [#112](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/112)). No autentica ni autoriza.
+
+* **Todas las respuestas** (2xx, 4xx y 5xx, incluidas 401/403 de seguridad) incluyen la cabecera `X-Request-ID`.
+* **Entrada:** el cliente puede enviar su propio `X-Request-ID`. Se reutiliza solo si cumple `^[A-Za-z0-9._-]{1,64}$` (letras, dígitos, `.`, `_` y `-`, hasta 64 caracteres). Si falta o no cumple el formato, el backend genera un UUID nuevo, sin devolver error.
+* **Errores:** el campo `requestId` del cuerpo `ApiError` coincide siempre con la cabecera.
+* **Llamadas a otros servicios:** el monolito reenvía el mismo valor en la cabecera `X-Request-ID`. Los eventos de auditoría lo copian en `correlationId` (ADR-34).
+* **Logs:** cada línea escrita durante la petición lo incluye (`requestId=...`).
+
+```
+GET /api/incidents
+X-Request-ID: k6-run-42            ← opcional; válido, se reutiliza
+
+HTTP/1.1 200 OK
+X-Request-ID: k6-run-42
+```
 
 ```
 HTTP/1.1 422 Unprocessable Entity
