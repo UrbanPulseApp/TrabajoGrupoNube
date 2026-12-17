@@ -2,6 +2,7 @@ package com.urbanpulse.config;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
@@ -36,10 +37,15 @@ class FlywayMigrationTest {
     @Test
     void shouldApplyEveryMigrationSuccessfullyInTheIsolatedTestSchema() {
         MigrationInfo[] applied = flyway.info().applied();
+        // When Flyway creates the schema itself (e.g. on a fresh CI database) it records an
+        // unversioned "<< Flyway Schema Creation >>" marker first, so only versioned rows are checked.
+        List<MigrationInfo> versioned = Arrays.stream(applied)
+                .filter(migration -> migration.getVersion() != null)
+                .collect(Collectors.toList());
 
         assertThat(flyway.getConfiguration().getSchemas()).containsExactly("urbanpulse_test");
-        assertThat(applied).isNotEmpty();
-        assertThat(applied[0].getVersion().getVersion()).isEqualTo("1");
+        assertThat(versioned).isNotEmpty();
+        assertThat(versioned.get(0).getVersion().getVersion()).isEqualTo("1");
         assertThat(applied).allMatch(migration -> migration.getState() == MigrationState.SUCCESS);
         assertThat(flyway.info().pending()).isEmpty();
     }
