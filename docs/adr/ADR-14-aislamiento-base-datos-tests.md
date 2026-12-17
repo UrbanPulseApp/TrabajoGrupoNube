@@ -7,7 +7,7 @@
 - **Decisión (Decision):** 
   Crear un **perfil de Spring `test`** que conserva el mismo servidor PostgreSQL pero escribe en un **esquema propio, `urbanpulse_test`**, y deshacer las escrituras de los tests de MockMvc con **`@Transactional`**:
   - `backend/src/test/resources/application-test.properties` apunta el *datasource* a `jdbc:postgresql://localhost:5432/urbanpulse?currentSchema=urbanpulse_test` y fija `hibernate.default_schema=urbanpulse_test`. Ignora a propósito `DATABASE_URL`, para que los tests nunca usen una base compartida o remota.
-  - `backend/src/test/resources/db/test-schema.sql` (`CREATE SCHEMA IF NOT EXISTS urbanpulse_test`) se ejecuta con `spring.sql.init.mode=always` antes de que Hibernate cree las tablas (`ddl-auto=update`). No hay que crear nada a mano.
+  - Flyway crea el esquema `urbanpulse_test` y sus tablas con las mismas migraciones que la aplicación (`spring.flyway.schemas=urbanpulse_test`). `TestFlywayConfiguration` lo limpia y lo migra desde `V1` en cada arranque del contexto, y Hibernate solo valida (`ddl-auto=validate`). No hay que crear nada a mano. *(Actualizado en la Issue #110; antes lo creaba `db/test-schema.sql` con `spring.sql.init` y Hibernate generaba las tablas con `ddl-auto=update`.)*
   - Todas las clases `@SpringBootTest` declaran `@ActiveProfiles("test")` (`ActuatorK6ProfileTest` usa `{"test", "k6"}`).
   - `IncidentControllerTest` y `AssignmentControllerTest`, que crean incidencias y asignaciones, llevan `@Transactional`: cada test se revierte al terminar y el esquema de test solo conserva los datos semilla de `DatabaseDataLoader`.
 
@@ -39,7 +39,7 @@
 - **Implicaciones (Implications):** 
   - Tras `mvn test`, el esquema `public` de `urbanpulse` (el que usa la aplicación) no cambia.
   - Todo test `@SpringBootTest` nuevo **debe** declarar `@ActiveProfiles("test")`; sin él volvería a usar la base de desarrollo. Si además escribe datos, debe llevar `@Transactional`.
-  - El esquema `urbanpulse_test` aparece en la base local (por ejemplo, en pgAdmin). Se puede borrar sin riesgo (`DROP SCHEMA urbanpulse_test CASCADE`); se recrea en la siguiente ejecución.
+  - El esquema `urbanpulse_test` aparece en la base local (por ejemplo, en pgAdmin). Se puede borrar sin riesgo (`DROP SCHEMA urbanpulse_test CASCADE`); se recrea en la siguiente ejecución. Desde la Issue #110 también se vacía y reconstruye al arrancar cada contexto de test, así que no conviene guardar nada en él.
   - Con `@Transactional`, la serialización de la respuesta ocurre con la sesión de Hibernate abierta. Equivale al comportamiento en ejecución, porque `spring.jpa.open-in-view` está activo por defecto.
 
 - **Decisiones relacionadas (Related decisions):** 
@@ -51,7 +51,8 @@
   - Los datos de prueba no deben contaminar la base de datos de desarrollo ni la pantalla «Explorar».
 
 - **Artefactos relacionados (Related artifacts):** 
-  - `backend/src/test/resources/application-test.properties` y `backend/src/test/resources/db/test-schema.sql`.
+  - `backend/src/test/resources/application-test.properties` y `backend/src/test/java/com/urbanpulse/config/TestFlywayConfiguration.java`.
+  - Migraciones de `backend/src/main/resources/db/migration` (ADR-19).
   - Clases de `backend/src/test/java/com/urbanpulse/controller/`.
   - `docs/development.md` (sección 3).
 

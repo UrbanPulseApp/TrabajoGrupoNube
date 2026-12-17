@@ -27,7 +27,7 @@
   - El ciclo de vida solo existe en la incidencia (ADR-05): los reportes no tienen estado propio.
   - Quién reporta es un dato personal (sección 7.6 del documento de diseño): el público solo ve `reportCount`; los reportes de una incidencia solo los ve el personal municipal, y cada ciudadano solo ve los suyos.
   - Prohibido exponer entidades JPA en los controladores: el contrato usa DTOs explícitos y UUID (ADR-10).
-  - Los cambios de esquema se aplican según D-ARQ-04 (ADR-19); hoy el esquema se genera con `ddl-auto=update`.
+  - Los cambios de esquema se aplican según D-ARQ-04 (ADR-19); desde la Issue #110, mediante migraciones Flyway del monolito (`ddl-auto=validate`).
 
 - **Posiciones (Positions):** 
   1. **Autorreferencia en `Incident`, con un campo `canonicalIncidentId` que apunta a la principal:** es el cambio mínimo y los endpoints actuales siguen igual, pero los duplicados conservan su propio ciclo de vida y aparecen en listados, mapa y totales salvo que se filtren en cada consulta, no distingue lo que dijo un ciudadano de la unidad de trabajo y permite cadenas de duplicados. Rechazada.
