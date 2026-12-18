@@ -151,6 +151,7 @@
 
 * **Roles (`com.urbanpulse.enums.Role`):** `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`, `AUDITOR`.
 * **Autenticación y Sesión:** Basada en cookies HTTP gestionadas por Spring Security (`AuthController`: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`). Los endpoints de autenticación JSON ignoran la verificación CSRF para evitar bloqueos 403 en las transiciones de sesión de la SPA React.
+* **Tokens para los microservicios (`com.urbanpulse.security.token`, ADR-17):** el monolito firma JWT RS256 de 5 minutos con `JWT_PRIVATE_KEY`. `POST /api/auth/tokens` emite tokens de usuario (audiencia `urbanpulse-audit`, solo `AUDITOR`/`ADMIN`); `ServiceTokenProvider` emite el token técnico para F4 (`urbanpulse-context`, `scope=context:read`). Los microservicios validan con la clave pública siguiendo `JwtValidation`. Nunca registrar tokens en logs ni guardarlos fuera de memoria en el navegador.
 * **Desacoplamiento de Beans:** El bean `PasswordEncoder` (`BCryptPasswordEncoder`) reside en `PasswordConfig.java` para prevenir dependencias circulares entre `SecurityConfiguration` y `UserService`.
 * **Separación Estricta DTO vs. Entidad:** Ningún controlador puede recibir o devolver entidades JPA directamente; toda entrada/salida pasa por DTOs explícitos (`*Request` / `*Response`).
 * **Trazabilidad de Errores (`GlobalExceptionHandler`):** Toda excepción controlada o de validación devuelve el DTO `ApiError` estandarizado e inyecta la cabecera HTTP `X-Request-ID` con un UUID único.
