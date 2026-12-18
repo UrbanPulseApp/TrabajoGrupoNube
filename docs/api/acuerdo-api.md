@@ -56,7 +56,7 @@ Las respuestas públicas no incluyen correos, contraseñas ni el identificador d
 | Método y ruta | Función |
 |---|---|
 | `POST /api/incidents` | Registra una incidencia en `REPORTED`, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
-| `GET /api/incidents` | Lista con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. |
+| `GET /api/incidents` | Lista paginada (§13.2) con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. |
 | `GET /api/incidents/map` | Devuelve las incidencias situadas dentro de un área para pintarlas en el mapa. |
 | `GET /api/incidents/duplicates` | Detecta posibles incidencias duplicadas en un radio (metros) por coordenadas y categoría. |
 | `GET /api/incidents/{id}` | Consulta el detalle de la incidencia. |
@@ -74,9 +74,11 @@ El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason
 
 | Método y ruta | Acceso | Función |
 |---|---|---|
-| `GET /api/opendata/incidents` | Público | Devuelve expedientes GECOR resueltos con coordenadas válidas, años cargados, años no disponibles y fecha de consulta. |
+| `GET /api/opendata/incidents` | Público | Devuelve expedientes GECOR resueltos con coordenadas válidas (`incidents`), años cargados, años no disponibles, fecha de carga del CSV (`loadedAt`), total disponible (`totalAvailable`) y si se ha recortado (`truncated`). `limit` es opcional (1-5000, por defecto 5000). |
 
 La API sirve las incidencias resueltas del conjunto GECOR (año 2026), publicado por el [Ayuntamiento de Málaga](https://datosabiertos.malaga.eu/dataset/incidencias-resueltas-en-la-via-publica-para-el-ano-2026), desde un CSV incluido en el backend (`backend/src/main/resources/data/gecor/gecor-2026.csv`), por lo que no requiere conexión a Internet. Los datos no se insertan en las tablas operativas de UrbanPulse. Para añadir otro año, incorpora `gecor-<año>.csv` en esa carpeta y añade el año a `SUPPORTED_YEARS` de `OpenDataIncidentService`. Atribución: Ayuntamiento de Málaga, Open Data Málaga, conjunto GECOR, licencia CC BY 4.0.
+
+No se pagina: es la capa de un mapa, igual que `GET /api/incidents/map` ([ADR-20](../adr/ADR-20-formato-comun-paginacion.md), [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md)). Se limita a `limit` puntos en el orden del fichero (`GECOR-<año>-<fila>`); si hay más, `truncated` es `true` y `totalAvailable` indica cuántos hay. El CSV de 2026 tiene 5.000 expedientes válidos, así que hoy la respuesta por defecto es completa. Un `limit` fuera de rango devuelve `400`.
 
 ## 5. Contexto urbano y activos físicos
 
@@ -102,7 +104,7 @@ La asignación es un subrecurso cuya existencia depende de la incidencia:
 | Método y ruta | Función |
 |---|---|
 | `POST /api/incidents/{id}/assignments` | Asigna una incidencia validada o reabierta a un departamento y opcionalmente equipo/técnico. Devuelve `201 Created`. |
-| `GET /api/incidents/{id}/assignments` | Lista las asignaciones. |
+| `GET /api/incidents/{id}/assignments` | Lista paginada (§13.2) de las asignaciones, de la más reciente a la más antigua (`assignedAt`). Acepta `page` y `size`. |
 | `PATCH /api/incidents/{id}/assignments/{assignmentId}` | Cierra una asignación activa como `COMPLETED` o `CANCELLED`. |
 
 Las notas de un `PATCH` se agregan a las notas existentes. Cerrar una asignación no resuelve automáticamente la incidencia.
@@ -112,7 +114,7 @@ Las notas de un `PATCH` se agregan a las notas existentes. Cerrar una asignació
 | Método y ruta | Función |
 |---|---|
 | `POST /api/incidents/{id}/attachments` | Recibe `multipart/form-data` con PDF o imagen. Rechaza archivos sobre 10 MB, verifica formato por contenido y reserva un cupo contando cargas pendientes. Las imágenes se reenvían desde backend a Cloudinary; PDF permanece en disco local. |
-| `GET /api/incidents/{id}/attachments` | Lista metadatos; para imágenes Cloudinary incluye URL original, miniatura optimizada y dimensiones verificadas. |
+| `GET /api/incidents/{id}/attachments` | Lista metadatos; para imágenes Cloudinary incluye URL original, miniatura optimizada y dimensiones verificadas. No se pagina: como mucho hay 4 evidencias por incidencia, límite que se aplica al subirlas. |
 | `GET /api/incidents/{id}/attachments/{attachmentId}` | Redirige las imágenes a Cloudinary y descarga PDF/adjuntos locales desde el backend. |
 
 Las imágenes nuevas se almacenan en Cloudinary y PostgreSQL conserva su referencia y dimensiones verificadas. Las reservas pendientes caducan y se concilian mediante reintentos de borrado; los fallos quedan registrados en la reserva. Los PDF y registros históricos permanecen fuera de PostgreSQL en `uploads/attachments` por defecto. Configura `ATTACHMENTS_DIRECTORY` con almacenamiento persistente al desplegar. La subida de imágenes requiere las variables de backend `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. La política de acceso, retención y datos personales sigue pendiente de validación; no habilites el proveedor en un despliegue público hasta acordarla (§7.6 del documento de diseño).
@@ -139,13 +141,13 @@ La API usa **sesión web** con cookie `HttpOnly` y **protección CSRF**.
 | Método y ruta | Función |
 |---|---|
 | `POST /api/notifications` | Crea una notificación para un destinatario. Devuelve `201 Created`. |
-| `GET /api/notifications/user/{userId}` | Lista las notificaciones de un usuario; `unreadOnly` (por defecto `false`) filtra las no leídas. |
+| `GET /api/notifications/user/{userId}` | Lista paginada (§13.2) de las notificaciones de un usuario, de la más reciente a la más antigua; `unreadOnly` (por defecto `false`) filtra las no leídas. Acepta `page` y `size`. |
 | `GET /api/notifications/user/{userId}/unread-count` | Devuelve el número de notificaciones no leídas. |
 | `PATCH /api/notifications/{id}/read` | Marca una notificación como leída y devuelve su representación. |
 
 Tipos de notificación: `INCIDENT_CREATED`, `STATUS_CHANGED`, `ASSIGNED_TO_DEPARTMENT`, `TECHNICAL_UPDATE` y `SYSTEM_ALERT`.
 
-Ejemplo de notificación (`GET /api/notifications/user/{userId}`):
+Ejemplo de notificación (un elemento de `content` en `GET /api/notifications/user/{userId}`):
 
 ```json
 {
@@ -217,7 +219,7 @@ Content-Type: application/json
 
 ### 13.2. Paginación
 
-Los listados se paginan con `page` (base 0, por defecto 0) y `size` (1-100, por defecto 20). Ejemplo: `?page=0&size=10&sort=-createdAt`. La respuesta usa el formato de página de Spring; los identificadores son `UUID` opacos, no códigos legibles:
+Formato común de las lecturas masivas ([ADR-20](../adr/ADR-20-formato-comun-paginacion.md), RA1): `page` (base 0, por defecto 0) y `size` (1-100, por defecto 20). Un valor fuera de rango devuelve `400` (`BAD_REQUEST`). Ejemplo: `?page=0&size=10&sort=-createdAt`. La respuesta usa el formato de página de Spring; los identificadores son `UUID` opacos, no códigos legibles:
 
 ```json
 {
@@ -232,7 +234,17 @@ Los listados se paginan con `page` (base 0, por defecto 0) y `size` (1-100, por 
 ```
 
 * El ejemplo muestra los campos principales: la página actual se devuelve en `number`, aunque el parámetro de la petición se llame `page`.
-* La paginación aplica únicamente al listado de incidencias (`GET /api/incidents`). Otros listados (notificaciones, asignaciones y metadatos de adjuntos) devuelven colecciones completas sin paginar, y el mapa se limita por área y por `limit`. [ADR-20](../adr/ADR-20-formato-comun-paginacion.md) fija qué listados pasan a este formato en la iteración 2 ([#113](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/113)).
+* **Orden estable:** el orden de cada listado termina siempre en `id`, así que dos elementos con la misma fecha conservan su posición entre peticiones y ninguno se repite ni se pierde al pasar de página.
+* **Listados paginados** ([#113](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/113)):
+
+| Listado | Orden | `sort` |
+|---|---|---|
+| `GET /api/incidents` | `-createdAt` por defecto | `createdAt`, `title`, `status` o `category`, con `-` para descendente |
+| `GET /api/incidents/{id}/assignments` | Más reciente primero (`assignedAt`) | No (orden fijo) |
+| `GET /api/notifications/user/{userId}` | Más reciente primero (`createdAt`) | No (orden fijo) |
+
+* **Sin paginar, con límite propio:** `GET /api/incidents/map` y `GET /api/opendata/incidents` son capas de mapa (como mucho 5.000 puntos, `limit`); `GET /api/incidents/{id}/attachments` tiene como mucho 4 elementos; `GET /api/incidents/{id}/status-changes` sigue acotado por el ciclo de vida de la incidencia; los contadores y agregados (`unread-count`, `/api/analytics/summary`) no son listados.
+* Los listados nuevos de F3 (reportes) y F5 (auditoría) usan este mismo formato.
 
 ## 14. Estructura de respuestas (DTOs)
 
