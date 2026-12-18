@@ -65,5 +65,7 @@
   - **Configuración externalizada:** credenciales y topología fuera del código.
 
 - **Notas (Notes):**
+  **Contenedores (Issue #109):** `audit-db` (`urbanpulse_audit`, puerto 5433 en el host) y `context-db` (`urbanpulse_context`, puerto 5434), PostgreSQL 16 con volumen propio. `docker/postgres/init-service-roles.sh` crea en el primer arranque el usuario propietario (`*_owner`, ejecuta las migraciones) y el de la aplicación (`*_app`, solo `CONNECT` y `USAGE`); cada servicio concede los permisos sobre sus tablas en sus propias migraciones. Las contraseñas vienen de `.env`.
+
   Registrado en la Issue #100. Decisión de origen: [D-ARQ-04](../design-docs/documento-diseno.md#d-arq-04-base-de-datos-por-servicio-y-gestión-del-esquema), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
   No se elige aún una herramienta de migraciones ni la topología de producción; deben validarse antes de implementar.
