@@ -133,8 +133,10 @@ export async function patchIncidentStatus(incidentId, status, reason) {
     return response.json();
 }
 
-export async function getIncidentAssignments(incidentId) {
-    const response = await apiFetch(`${API_URL}/${incidentId}/assignments`);
+// Common page (ADR-20): newest first; size 20 by default and 100 at most.
+export async function getIncidentAssignments(incidentId, { page = 0, size = 20 } = {}) {
+    const params = new URLSearchParams({ page, size });
+    const response = await apiFetch(`${API_URL}/${incidentId}/assignments?${params.toString()}`);
     if (!response.ok) throw await responseError(response, "No se pudieron cargar las asignaciones");
     return response.json();
 }

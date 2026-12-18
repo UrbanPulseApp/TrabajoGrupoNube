@@ -28,13 +28,17 @@ export default function IncidentOperations({ incident, role, onChanged }) {
   const [department, setDepartment] = useState("");
   const [notes, setNotes] = useState("");
   const [assignments, setAssignments] = useState([]);
+  const [assignmentTotal, setAssignmentTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => { setStatus(TRANSITIONS[incident.status]?.[0] || ""); }, [incident.status]);
 
   useEffect(() => {
-    getIncidentAssignments(incident.id).then(setAssignments).catch((loadError) => setError(loadError.message));
+    // The newest page is enough here: the active assignment is always the most recent one.
+    getIncidentAssignments(incident.id)
+      .then((page) => { setAssignments(page.content); setAssignmentTotal(page.totalElements); })
+      .catch((loadError) => setError(loadError.message));
   }, [incident.id, incident.status]);
 
   async function run(action, successMessage) {
@@ -63,7 +67,8 @@ export default function IncidentOperations({ incident, role, onChanged }) {
     event.preventDefault();
     run(async () => {
       const created = await createIncidentAssignment(incident.id, { department, notes: notes || null });
-      setAssignments((current) => [...current, created]);
+      setAssignments((current) => [created, ...current]);
+      setAssignmentTotal((total) => total + 1);
       setDepartment("");
       setNotes("");
       onChanged?.();
@@ -131,6 +136,9 @@ export default function IncidentOperations({ incident, role, onChanged }) {
               </li>
             ))}
           </ul>
+        )}
+        {assignmentTotal > assignments.length && (
+          <p className="field-hint">Se muestran las {assignments.length} más recientes de {assignmentTotal}.</p>
         )}
       </div>
       {error && <div className="alert" role="alert" style={{ marginTop: 12 }}>{error}</div>}
