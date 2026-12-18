@@ -3,11 +3,11 @@ package com.urbanpulse.controller;
 import com.urbanpulse.dto.CreateNotification;
 import com.urbanpulse.dto.NotificationResponse;
 import com.urbanpulse.service.NotificationService;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -27,11 +27,12 @@ public class NotificationController {
     }
 
     @GetMapping("/user/{userId}")
-    public ResponseEntity<List<NotificationResponse>> getUserNotifications(
+    public ResponseEntity<Page<NotificationResponse>> getUserNotifications(
             @PathVariable UUID userId,
-            @RequestParam(defaultValue = "false") boolean unreadOnly) {
-        List<NotificationResponse> notifications = notificationService.getUserNotifications(userId, unreadOnly);
-        return ResponseEntity.ok(notifications);
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(notificationService.getUserNotifications(userId, unreadOnly, page, size));
     }
 
     @GetMapping("/user/{userId}/unread-count")

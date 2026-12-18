@@ -5,16 +5,18 @@ import com.urbanpulse.dto.NotificationResponse;
 import com.urbanpulse.entity.Incident;
 import com.urbanpulse.entity.Notification;
 import com.urbanpulse.entity.User;
+import com.urbanpulse.pagination.PageParameters;
 import com.urbanpulse.repository.IncidentRepository;
 import com.urbanpulse.repository.NotificationRepository;
 import com.urbanpulse.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 public class NotificationService {
@@ -55,14 +57,13 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public List<NotificationResponse> getUserNotifications(UUID userId, boolean unreadOnly) {
-        List<Notification> notifications = unreadOnly
-                ? notificationRepository.findByRecipientIdAndReadFalseOrderByCreatedAtDesc(userId)
-                : notificationRepository.findByRecipientIdOrderByCreatedAtDesc(userId);
-
-        return notifications.stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+    public Page<NotificationResponse> getUserNotifications(UUID userId, boolean unreadOnly, int page, int size) {
+        // Newest first (ADR-20): a user's notifications grow without limit.
+        Pageable pageable = PageParameters.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<Notification> notifications = unreadOnly
+                ? notificationRepository.findByRecipientIdAndReadFalse(userId, pageable)
+                : notificationRepository.findByRecipientId(userId, pageable);
+        return notifications.map(this::mapToResponse);
     }
 
     @Transactional(readOnly = true)

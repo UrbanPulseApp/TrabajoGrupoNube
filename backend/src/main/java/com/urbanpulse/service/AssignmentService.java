@@ -12,14 +12,15 @@ import com.urbanpulse.exception.InvalidTransitionException;
 import com.urbanpulse.exception.ResourceNotFoundException;
 import com.urbanpulse.repository.AssignmentRepository;
 import com.urbanpulse.repository.IncidentRepository;
+import com.urbanpulse.pagination.PageParameters;
 import com.urbanpulse.repository.StatusChangeRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 public class AssignmentService {
@@ -79,14 +80,15 @@ public class AssignmentService {
         return mapToResponse(savedAssignment);
     }
 
-    public List<AssignmentResponse> getByIncident(UUID incidentId) {
+    // Most recent first (ADR-20): each reassignment adds a row, so the list has no natural limit.
+    @Transactional(readOnly = true)
+    public Page<AssignmentResponse> getByIncident(UUID incidentId, int page, int size) {
         if (!incidentRepository.existsById(incidentId)) {
             throw new ResourceNotFoundException("Incidencia no encontrada: " + incidentId);
         }
-        return assignmentRepository.findByIncidentId(incidentId)
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return assignmentRepository.findByIncidentId(incidentId,
+                        PageParameters.of(page, size, Sort.by(Sort.Direction.DESC, "assignedAt")))
+                .map(this::mapToResponse);
     }
 
     @Transactional
