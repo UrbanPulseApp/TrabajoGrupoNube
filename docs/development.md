@@ -131,6 +131,7 @@ El flujo (ramas efímeras desde `main`, Conventional Commits y Pull Request con 
 * Se documentan las variables necesarias en `.env.example`; el `.env` real **nunca** se sube al repositorio. Para el entorno local, copia `.env.example` a `.env` y rellena allí los valores.
 * Spring Boot importa el `.env` local como archivo de propiedades; las variables de entorno del sistema también se pueden usar y tienen prioridad.
 * El administrador inicial se define con `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` (contraseña ≥ 12 caracteres); no se versionan y no hay cuentas predeterminadas.
+* **Claves de los tokens para los microservicios ([ADR-17](adr/ADR-17-autenticacion-entre-servicios.md)):** genera tu propia pareja con `sh scripts/generate-jwt-keys.sh >> .env` (necesita `openssl`, incluido en Git Bash). Añade `JWT_PRIVATE_KEY`, que solo lee el monolito, y `JWT_PUBLIC_KEY`, que leen la auditoría y el contexto externo. Sin ellas el monolito arranca igual, pero `POST /api/auth/tokens` responde `503`. No compartas ni subas la clave privada; si se filtra, genera otra pareja.
 
 ---
 

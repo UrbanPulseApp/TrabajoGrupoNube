@@ -16,6 +16,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import com.urbanpulse.security.token.TokenIssuingUnavailableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -49,6 +51,24 @@ public class GlobalExceptionHandler {
                                                          HttpServletRequest request) {
         return build(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Authentication failed",
                 "El correo o la contraseña no son válidos.", request, null);
+    }
+
+    // Authorization decided inside a controller (e.g. a role that cannot obtain an access token).
+    // Same body as the 403 of SecurityConfiguration; without it the catch-all would answer 500.
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException ex,
+                                                       HttpServletRequest request) {
+        return build(HttpStatus.FORBIDDEN, "FORBIDDEN", "Insufficient permissions",
+                "Tu cuenta no tiene permiso para esta operación.", request, null);
+    }
+
+    // No JWT signing key configured: the rest of the monolith keeps working (ADR-17).
+    @ExceptionHandler(TokenIssuingUnavailableException.class)
+    public ResponseEntity<ApiError> handleTokenIssuingUnavailable(TokenIssuingUnavailableException ex,
+                                                                  HttpServletRequest request) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "TOKEN_ISSUING_UNAVAILABLE",
+                "Access tokens unavailable",
+                "Ahora mismo no se puede acceder a este servicio. Inténtalo más tarde.", request, null);
     }
 
     @ExceptionHandler(EmailAlreadyExistsException.class)

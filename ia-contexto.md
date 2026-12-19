@@ -151,6 +151,7 @@
 
 * **Roles (`com.urbanpulse.enums.Role`):** `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`, `AUDITOR`.
 * **Autenticación y Sesión:** Basada en cookies HTTP gestionadas por Spring Security (`AuthController`: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`). Los endpoints de autenticación JSON ignoran la verificación CSRF para evitar bloqueos 403 en las transiciones de sesión de la SPA React.
+* **Tokens para los microservicios (`com.urbanpulse.security.token`, ADR-17):** el monolito firma JWT RS256 de 5 minutos con `JWT_PRIVATE_KEY`. `POST /api/auth/tokens` emite tokens de usuario (audiencia `urbanpulse-audit`, solo `AUDITOR`/`ADMIN`); `ServiceTokenProvider` emite el token técnico para F4 (`urbanpulse-context`, `scope=context:read`). Los microservicios validan con la clave pública siguiendo `JwtValidation`. Nunca registrar tokens en logs ni guardarlos fuera de memoria en el navegador.
 * **Desacoplamiento de Beans:** El bean `PasswordEncoder` (`BCryptPasswordEncoder`) reside en `PasswordConfig.java` para prevenir dependencias circulares entre `SecurityConfiguration` y `UserService`.
 * **Separación Estricta DTO vs. Entidad:** Ningún controlador puede recibir o devolver entidades JPA directamente; toda entrada/salida pasa por DTOs explícitos (`*Request` / `*Response`).
 * **Trazabilidad de Errores (`GlobalExceptionHandler`):** Toda excepción controlada o de validación devuelve el DTO `ApiError` estandarizado e inyecta la cabecera HTTP `X-Request-ID` con un UUID único.
@@ -198,7 +199,7 @@
 
 ### Iteración 2: decisiones aceptadas y pendientes de implementar
 
-El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), que ya están implementadas:
+El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15) y la emisión de tokens del monolito (ADR-17, sección 4.C), que ya están implementadas:
 
 * **Servicios:** el monolito conserva el dominio de incidencias y la sesión; se añaden los microservicios de contexto externo (F4) y de auditoría (F5), cada uno con su propia base de datos PostgreSQL y sus migraciones (ADR-19, ADR-30 y ADR-36). No se comparten tablas, claves foráneas ni entidades entre servicios.
 * **Comunicación:** REST síncrono del monolito a F4 (ADR-31) y eventos durables hacia F5 mediante tabla de salida y broker (ADR-16, ADR-34 y ADR-35). Un proxy de entrada da al frontend un único origen (ADR-18).
