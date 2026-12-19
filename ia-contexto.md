@@ -199,7 +199,7 @@
 
 ### Iteración 2: decisiones aceptadas y pendientes de implementar
 
-El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), que ya están implementadas:
+El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15) y la emisión de tokens del monolito (ADR-17, sección 4.C), que ya están implementadas:
 
 * **Servicios:** el monolito conserva el dominio de incidencias y la sesión; se añaden los microservicios de contexto externo (F4) y de auditoría (F5), cada uno con su propia base de datos PostgreSQL y sus migraciones (ADR-19, ADR-30 y ADR-36). No se comparten tablas, claves foráneas ni entidades entre servicios.
 * **Comunicación:** REST síncrono del monolito a F4 (ADR-31) y eventos durables hacia F5 mediante tabla de salida y broker (ADR-16, ADR-34 y ADR-35). Un proxy de entrada da al frontend un único origen (ADR-18).

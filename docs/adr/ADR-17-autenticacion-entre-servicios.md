@@ -9,7 +9,7 @@
   - Las llamadas técnicas usan una identidad de servicio y permisos mínimos, diferenciados de la identidad de usuario.
   - Cada microservicio valida localmente la firma, el emisor, la audiencia y los permisos antes de autorizar cada endpoint.
   - F5 limita `/api/audit/**` a `AUDITOR` y `ADMIN`; F4 autoriza la identidad técnica prevista para consultar contexto.
-  El algoritmo, la duración exacta, la distribución/rotación de claves y el mecanismo de revocación quedan pendientes de acuerdo antes de exponer las APIs.
+  El algoritmo, la duración exacta, la distribución/rotación de claves y el mecanismo de revocación quedan pendientes de acuerdo antes de exponer las APIs. Se fijan en la nota de implementación de la Issue #111 (al final de este documento).
 
 - **Estado (Status):**
   Aceptada.
@@ -68,7 +68,7 @@
 
 - **Notas (Notes):**
   Registrado en la Issue #100. Decisión de origen: [D-ARQ-02](../design-docs/documento-diseno.md#d-arq-02-autenticación-entre-servicios-y-de-los-usuarios-en-los-microservicios), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
-  JWT es el formato candidato aprobado en el diseño; el algoritmo, la expiración y la gestión de claves no están seleccionados.
+  JWT es el formato candidato aprobado en el diseño; el diseño no seleccionó el algoritmo, la expiración ni la gestión de claves, que fija la nota siguiente.
 
   **Nota de implementación (Issue #111, monolito):** fija los puntos que la decisión dejaba pendientes.
   - **Algoritmo: RS256** (firma asimétrica RSA de 2048 bits). Solo el monolito tiene la clave privada; F4 y F5 reciben solo la pública, así que un microservicio comprometido puede validar tokens pero no fabricarlos. Con HS256 (secreto compartido) cualquier servicio que valida también podría firmar.
