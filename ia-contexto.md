@@ -153,7 +153,8 @@
 * **Autenticación y Sesión:** Basada en cookies HTTP gestionadas por Spring Security (`AuthController`: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`). Los endpoints de autenticación JSON ignoran la verificación CSRF para evitar bloqueos 403 en las transiciones de sesión de la SPA React.
 * **Desacoplamiento de Beans:** El bean `PasswordEncoder` (`BCryptPasswordEncoder`) reside en `PasswordConfig.java` para prevenir dependencias circulares entre `SecurityConfiguration` y `UserService`.
 * **Separación Estricta DTO vs. Entidad:** Ningún controlador puede recibir o devolver entidades JPA directamente; toda entrada/salida pasa por DTOs explícitos (`*Request` / `*Response`).
-* **Trazabilidad de Errores (`GlobalExceptionHandler`):** Toda excepción controlada o de validación devuelve el DTO `ApiError` estandarizado e inyecta la cabecera HTTP `X-Request-ID` con un UUID único.
+* **Trazabilidad de Errores (`GlobalExceptionHandler`):** Toda excepción controlada o de validación devuelve el DTO `ApiError` estandarizado; su `requestId` coincide con la cabecera `X-Request-ID`.
+* **Correlación de peticiones (`com.urbanpulse.tracing`, ADR-21):** `RequestIdFilter` (primer filtro, antes de Spring Security) acepta el `X-Request-ID` entrante si cumple `^[A-Za-z0-9._-]{1,64}$` o genera un UUID, y lo deja en la cabecera de **todas** las respuestas, en el atributo de petición y en el MDC (`requestId`). Leerlo siempre con `RequestId.from(request)` o `RequestId.current()`, nunca generar otro. Los `RestTemplate` creados con `RestTemplateBuilder` lo reenvían solos.
 
 ---
 

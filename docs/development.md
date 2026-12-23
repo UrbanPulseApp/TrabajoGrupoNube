@@ -177,6 +177,7 @@ El flujo (ramas efímeras desde `main`, Conventional Commits y Pull Request con 
 * Integrar siempre mediante Pull Request.
 * No almacenar contraseñas, tokens ni credenciales en Git.
 * Mantener actualizada la documentación cuando cambie el comportamiento o la configuración.
+* **Trazabilidad (ADR-21):** no generes identificadores de petición propios. Para leer el `X-Request-ID` actual usa `RequestId.from(request)` o `RequestId.current()` (`com.urbanpulse.tracing`), y crea los clientes REST con `RestTemplateBuilder` (no con `new RestTemplate()`) para que reenvíen la cabecera. Busca en los logs por `requestId=<valor>` para seguir una petición.
 
 ---
 

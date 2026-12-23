@@ -1,6 +1,7 @@
 package com.urbanpulse.exception;
 
 import com.urbanpulse.dto.ApiError;
+import com.urbanpulse.tracing.RequestId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -136,8 +137,9 @@ public class GlobalExceptionHandler {
     private ResponseEntity<ApiError> build(HttpStatus status, String code, String title,
                                            String detail, HttpServletRequest request,
                                            List<ApiError.FieldError> errors) {
-        // 1. Generar un único ID de petición para mantener la coherencia
-        String requestId = ApiError.newRequestId();
+        // 1. Reuse the X-Request-ID resolved by RequestIdFilter for this request (ADR-21),
+        //    so ApiError.requestId matches the response header.
+        String requestId = RequestId.from(request);
 
         ApiError error = new ApiError();
         error.setType("https://api.urbanpulse.com/problems/" + code.toLowerCase());
@@ -149,9 +151,12 @@ public class GlobalExceptionHandler {
         error.setRequestId(requestId);
         error.setErrors(errors);
 
-        // 2. Crear las cabeceras HTTP e incluir X-Request-ID (Requisito de aceptación)
+        // 2. The filter already set X-Request-ID on the response; add it here only when the
+        //    filter did not run (e.g. unit tests without filters), to avoid a duplicate header.
         HttpHeaders headers = new HttpHeaders();
-        headers.add("X-Request-ID", requestId);
+        if (request.getAttribute(RequestId.ATTRIBUTE) == null) {
+            headers.set(RequestId.HEADER, requestId);
+        }
 
         // 3. Devolver la respuesta HTTP con status, cabeceras y cuerpo JSON
         return ResponseEntity.status(status).headers(headers).body(error);
