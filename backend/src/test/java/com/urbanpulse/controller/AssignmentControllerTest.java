@@ -144,7 +144,7 @@ class AssignmentControllerTest {
 
         mockMvc.perform(get("/api/incidents/" + incidentId + "/assignments"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].department", is("LIMPIEZA")));
+                .andExpect(jsonPath("$.content[0].department", is("LIMPIEZA")));
     }
 }
 

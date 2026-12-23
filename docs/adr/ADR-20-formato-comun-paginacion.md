@@ -66,3 +66,13 @@
 - **Notas (Notes):**
   Registrado en la Issue #100. Decisión de origen: [D-RA1-01](../design-docs/documento-diseno.md#d-ra1-01-formato-común-de-paginación-y-endpoints-afectados), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
   La cardinalidad de asignaciones y adjuntos por incidencia y la compatibilidad exacta del formato con los consumidores de F3/F5 deben confirmarse durante la implementación.
+
+  **Nota de implementación (Issue #113, monolito):** confirma la cardinalidad pendiente y aplica el formato.
+  - **Utilidad común:** `com.urbanpulse.pagination.PageParameters` valida `page` (≥ 0) y `size` (1-100) con `400` y añade `id` como último criterio de orden. Sin ese desempate, filas con el mismo `createdAt` (por ejemplo, un lote importado a la vez) podían repetirse o perderse entre páginas de `GET /api/incidents`.
+  - **Se paginan:** `GET /api/notifications/user/{userId}` (crecen sin límite por usuario; más recientes primero) y `GET /api/incidents/{id}/assignments` (cada reasignación añade una fila, sin tope; más recientes primero). Los dos con orden fijo, sin parámetro `sort`. El contador de no leídas no cambia.
+  - **No se paginan, con su límite aplicado:**
+    - `GET /api/incidents/{id}/attachments`: como mucho 4 por incidencia (`AttachmentUploadReservationService.MAX_ATTACHMENTS`, se aplica al subir).
+    - `GET /api/opendata/incidents` (GECOR): es la capa del mapa «Histórico municipal», así que se trata como `GET /api/incidents/map`. `limit` opcional de 1 a 5.000 (el mismo tope que el mapa), con `truncated` y `totalAvailable` reales en vez de `false` fijo. El CSV de 2026 tiene 5.000 expedientes válidos: la respuesta por defecto sigue siendo completa. El CSV se procesa una vez y se reutiliza, en lugar de volver a leerlo en cada petición.
+  - **Formato:** el `Page` de Spring que ya devolvía `GET /api/incidents` (`content`, `number`, `size`, `totalElements`, `totalPages`, `first`, `last`…), sin sobre propio.
+  - **Frontend:** `IncidentOperations` pide la primera página de asignaciones (la activa es siempre la más reciente) e indica si hay más; «Histórico municipal» muestra el total si la respuesta llega recortada. Las notificaciones aún no tienen pantalla.
+  - **F3/F5:** `GET /api/incidents/{id}/reports`, `GET /api/users/me/reports`, `GET /api/audit/events` y `GET /api/audit/incidents/{incidentId}/history` deben usar los mismos parámetros, límites y desempate (`PageParameters` en el monolito; el mismo contrato en audit-service).

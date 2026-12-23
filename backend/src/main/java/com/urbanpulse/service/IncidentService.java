@@ -17,6 +17,7 @@ import com.urbanpulse.exception.InvalidTransitionException;
 import com.urbanpulse.exception.ResourceNotFoundException;
 import com.urbanpulse.external.service.ExternalContextService;
 import com.urbanpulse.mapper.UrbanContextMapper;
+import com.urbanpulse.pagination.PageParameters;
 import com.urbanpulse.repository.IncidentRepository;
 import com.urbanpulse.repository.StatusChangeRepository;
 import com.urbanpulse.repository.UrbanAssetRepository;
@@ -123,7 +124,7 @@ public class IncidentService {
         }
 
         Sort sort = parseSort(sortParameter);
-        Pageable pageable = PageRequest.of(page, size, sort);
+        Pageable pageable = PageParameters.of(page, size, sort);
         Specification<Incident> specification = Specification.where(null);
         if (status != null) {
             specification = specification.and((root, criteria, builder) -> builder.equal(root.get("status"), status));

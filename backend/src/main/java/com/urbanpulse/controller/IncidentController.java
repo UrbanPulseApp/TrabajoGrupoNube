@@ -50,8 +50,7 @@ public class IncidentController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "-createdAt") String sort) {
-        if (page < 0) throw new IllegalArgumentException("page debe ser mayor o igual que 0");
-        if (size < 1 || size > 100) throw new IllegalArgumentException("size debe estar entre 1 y 100");
+        // page and size are validated by PageParameters (ADR-20).
         return ResponseEntity.ok(incidentService.search(status, category, query, from, to, page, size, sort));
     }
 
