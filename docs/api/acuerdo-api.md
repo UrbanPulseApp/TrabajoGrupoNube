@@ -80,13 +80,13 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Consultar notificaciones | Sesión iniciada (cualquier rol) |
 | Crear y marcar notificaciones | `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` |
 
-Las respuestas públicas no incluyen correos, contraseñas ni el identificador del reportero. La asociación de incidencias a cuentas ciudadanas y la vista de “mis incidencias” todavía no está modelada.
+Las respuestas públicas no incluyen correos, contraseñas ni el identificador del reportero. Cada reporte guarda quién lo envía ([ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md)), pero el público solo ve cuántas personas han reportado (`reportCount`). La consulta de los reportes propios y de los de una incidencia llega con [#119](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/119).
 
 ## 4. Incidencias (`/api/incidents`)
 
 | Método y ruta | Función |
 |---|---|
-| `POST /api/incidents` | Registra una incidencia en `REPORTED`, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
+| `POST /api/incidents` | Registra una incidencia en `REPORTED` con su reporte original, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
 | `GET /api/incidents` | Lista paginada (§13.2) con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. |
 | `GET /api/incidents/map` | Devuelve las incidencias situadas dentro de un área para pintarlas en el mapa. |
 | `GET /api/incidents/duplicates` | Detecta posibles incidencias duplicadas en un radio (metros) por coordenadas y categoría. |
@@ -96,7 +96,7 @@ Las respuestas públicas no incluyen correos, contraseñas ni el identificador d
 | `GET /api/incidents/{id}/status-changes` | Devuelve el historial cronológico. El monolito guarda el actor (`actorId`) de cada cambio, pero la respuesta pública no lo incluye. |
 
 Ejemplo de listado: `GET /api/incidents?status=REPORTED&q=farola&page=0&size=10&sort=-createdAt`.
-Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&limit=1000`. Los cuatro límites geográficos son obligatorios y `limit` es opcional (1-5000, por defecto 5000); los valores no válidos devuelven `400`. La respuesta es una lista sin paginar, de la más reciente a la más antigua, con `id`, `title`, `description`, `category`, `status`, `createdAt`, `latitude` y `longitude`. Si hay más incidencias que `limit`, se devuelven las más recientes sin avisar del recorte; [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) cambia esta respuesta en la iteración 2 ([#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)).
+Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&limit=1000`. Los cuatro límites geográficos son obligatorios y `limit` es opcional (1-5000, por defecto 5000); los valores no válidos devuelven `400`. La respuesta es una lista sin paginar, de la más reciente a la más antigua, con `id`, `title`, `description`, `category`, `status`, `createdAt`, `latitude`, `longitude` y `reportCount`. Si hay más incidencias que `limit`, se devuelven las más recientes sin avisar del recorte; [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) cambia esta respuesta en la iteración 2 ([#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)).
 Ejemplo de duplicados: `GET /api/incidents/duplicates?latitude=36.7185&longitude=-4.4205&category=CALZADA&radiusMeters=50`. El cálculo (prefiltrado por *bounding box* y distancia Haversine) se justifica en [ADR-11](../adr/ADR-11-deteccion-preventiva-incidencias-duplicadas.md).
 
 El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason` es obligatorio para `REJECTED`. Transiciones admitidas: `REPORTED → VALIDATED/REJECTED`, `VALIDATED → ASSIGNED/REJECTED`, `ASSIGNED → IN_PROGRESS/VALIDATED`, `IN_PROGRESS → RESOLVED`, `RESOLVED → CLOSED/REOPENED` y `REOPENED → ASSIGNED/IN_PROGRESS`.
@@ -306,9 +306,12 @@ Ejemplo de incidencia (`GET /api/incidents/{id}`):
   "location": {
     "latitude": 36.7184,
     "longitude": -4.4201
-  }
+  },
+  "reportCount": 1
 }
 ```
+
+`reportCount` es el número de personas distintas que han reportado la incidencia; siempre es 1 o más ([ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md)). Las incidencias anteriores a los reportes cuentan como un reporte sin autor.
 
 En las búsquedas por duplicados, cada elemento puede incluir además `distanceMeters`.
 
@@ -330,4 +333,4 @@ Ejemplo de asignación (`GET /api/incidents/{id}/assignments`):
 
 ## 15. Fuera del alcance actual
 
-Quedan pendientes la asociación de reportes al ciudadano para consultar únicamente sus propios avisos en un panel personal, la recuperación de contraseña y la verificación de correo.
+Quedan pendientes el panel personal en el que cada ciudadano consulta sus propios reportes ([#119](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/119)), la recuperación de contraseña y la verificación de correo.

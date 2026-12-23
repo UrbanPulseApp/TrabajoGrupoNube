@@ -123,7 +123,8 @@
 
 * **Estandarización UUID:** Todas las entidades principales y DTOs utilizan identificadores opacos de tipo `UUID` para evitar vulnerabilidades **IDOR** (*Insecure Direct Object Reference*) y garantizar consistencia en toda la API.
 * **Entidades Centrales del Dominio:**
-  * `Incident`: Núcleo del sistema con título, descripción, categoría, prioridad, estado (`IncidentStatus`), coordenadas (`latitude`, `longitude`), dirección, precisión, reportero y marcas temporales.
+  * `Incident`: Núcleo del sistema y raíz del agregado de reportes, con título, descripción, categoría, estado (`IncidentStatus`), coordenadas (`latitude`, `longitude`), número de personas que la han reportado (`reportCount`) y marcas temporales (`createdAt`, `lastReportedAt`).
+  * `Report`: Lo que envía cada ciudadano (ADR-25): texto, categoría, ubicación, fecha, autor (`reporterId`, solo el UUID) y cómo se vinculó a su incidencia (`ReportLinkType`). Es inmutable, no tiene estado propio y **solo se crea a través de `Incident`**, que siempre tiene al menos uno. Quién reporta es un dato personal: las respuestas públicas solo llevan `reportCount`.
   * `User`: Ciudadanos y personal municipal con email único, contraseña encriptada (`BCrypt`), nombre, rol (`Role`), estado activo y fecha de alta.
   * `StatusChange`: Registro histórico inmutable de cada transición de estado de una incidencia, incluyendo actor, motivo (`reason`) y marca temporal.
   * `Assignment`: Vinculación operativa temporal entre una incidencia y un departamento, equipo o técnico (`AssignmentStatus`), con notas de seguimiento.
@@ -202,7 +203,7 @@
 
 ### Iteración 2: decisiones aceptadas y pendientes de implementar
 
-El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15) y la emisión de tokens del monolito (ADR-17, sección 4.C), que ya están implementadas:
+El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), la emisión de tokens del monolito (ADR-17, sección 4.C) y la entidad `Report` (ADR-25, sección 4.A), que ya están implementadas:
 
 * **Servicios:** el monolito conserva el dominio de incidencias y la sesión; se añaden los microservicios de contexto externo (F4) y de auditoría (F5), cada uno con su propia base de datos PostgreSQL y sus migraciones (ADR-19, ADR-30 y ADR-36). No se comparten tablas, claves foráneas ni entidades entre servicios.
 * **Comunicación:** REST síncrono del monolito a F4 (ADR-31) y eventos durables hacia F5 mediante tabla de salida y broker (ADR-16, ADR-34 y ADR-35). Un proxy de entrada da al frontend un único origen (ADR-18).

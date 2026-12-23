@@ -21,7 +21,7 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
     @Query("SELECT i FROM Incident i WHERE i.id = :id")
     Optional<Incident> findByIdForUpdate(@Param("id") UUID id);
 
-    @Query("SELECT new com.urbanpulse.dto.MapIncidentResponse(i.id, i.title, i.description, i.category, i.status, i.createdAt, i.latitude, i.longitude) " +
+    @Query("SELECT new com.urbanpulse.dto.MapIncidentResponse(i.id, i.title, i.description, i.category, i.status, i.createdAt, i.latitude, i.longitude, i.reportCount) " +
             "FROM Incident i WHERE i.latitude BETWEEN :minLatitude AND :maxLatitude " +
             "AND i.longitude BETWEEN :minLongitude AND :maxLongitude ORDER BY i.createdAt DESC")
     List<MapIncidentResponse> findForMap(@Param("minLatitude") Double minLatitude,

@@ -90,6 +90,10 @@ public class IncidentService {
 
         incident.setCreatedAt(LocalDateTime.now());
 
+        // Every incident has at least one report: the one that creates it (ADR-25)
+        UUID currentUserId = currentUserProvider.getCurrentUserId().orElse(null);
+        incident.addOriginalReport(currentUserId);
+
         Incident savedIncident = incidentRepository.save(incident);
 
         StatusChange initialChange = new StatusChange();
@@ -98,7 +102,7 @@ public class IncidentService {
         initialChange.setNewStatus(IncidentStatus.REPORTED);
         initialChange.setReason("Incidencia registrada");
         initialChange.setChangedAt(savedIncident.getCreatedAt());
-        initialChange.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
+        initialChange.setActorId(currentUserId);
         statusChangeRepository.save(initialChange);
 
         // RF21, RF22, RF23, RF26: Captura de contexto urbano con degradación controlada
@@ -363,6 +367,7 @@ public class IncidentService {
         );
 
         response.setLocation(location);
+        response.setReportCount(incident.getReportCount());
 
         return response;
     }

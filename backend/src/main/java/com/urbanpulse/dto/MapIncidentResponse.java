@@ -15,10 +15,11 @@ public class MapIncidentResponse {
     private LocalDateTime createdAt;
     private Double latitude;
     private Double longitude;
+    private int reportCount;
 
     public MapIncidentResponse(UUID id, String title, String description, String category,
                                IncidentStatus status, LocalDateTime createdAt,
-                               Double latitude, Double longitude) {
+                               Double latitude, Double longitude, int reportCount) {
         this.id = id;
         this.title = title;
         this.description = description;
@@ -27,6 +28,7 @@ public class MapIncidentResponse {
         this.createdAt = createdAt;
         this.latitude = latitude;
         this.longitude = longitude;
+        this.reportCount = reportCount;
     }
 
     public UUID getId() { return id; }
@@ -37,4 +39,5 @@ public class MapIncidentResponse {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public Double getLatitude() { return latitude; }
     public Double getLongitude() { return longitude; }
+    public int getReportCount() { return reportCount; }
 }
