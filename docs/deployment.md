@@ -1,6 +1,6 @@
 # Guía de empaquetado y ejecución - UrbanPulse
 
-La configuración Docker actual levanta PostgreSQL. El backend y el frontend se ejecutan o empaquetan por separado; `docker-compose.yml` todavía no contiene servicios de aplicación.
+`docker-compose.yml` levanta por defecto solo PostgreSQL. Con perfiles levanta también el monolito, el proxy de entrada, los microservicios de la iteración 2, sus bases de datos y el broker (ver [development.md §2.6](development.md#26-arquitectura-completa-con-docker-compose-iteración-2)).
 
 La preparación del entorno local está documentada en [development.md](development.md).
 
@@ -16,6 +16,22 @@ npm run build
 ```
 
 Spring Boot produce el JAR en `backend/target/` y Vite genera los recursos en `frontend/dist/`.
+
+## Imágenes Docker
+
+| Imagen | Dockerfile | Contexto | Contenido |
+|---|---|---|---|
+| `urbanpulse/backend` | `docker/spring-boot.Dockerfile` | `backend/` | JAR del monolito sobre `eclipse-temurin:11-jre-alpine`, usuario sin privilegios. |
+| `urbanpulse/audit-service`, `urbanpulse/context-service` | `docker/spring-boot.Dockerfile` | `audit-service/`, `context-service/` | Igual, para cada microservicio. |
+| `urbanpulse/proxy` | `docker/proxy/Dockerfile` | `frontend/` | Build de la SPA servido por Nginx, con las rutas de `docker/proxy/nginx.conf`. |
+
+Las imágenes Spring Boot se construyen en dos etapas: Maven compila el JAR (sin tests, que ya pasan en CI) y la imagen final solo lleva el JRE y el JAR. La JVM usa como máximo el 75 % de la memoria del contenedor (`-XX:MaxRAMPercentage=75`).
+
+```bash
+docker compose --profile full build      # construir todas las imágenes
+```
+
+El proxy cumple la regla de la SPA descrita abajo (devuelve `index.html` para las rutas del navegador) y admite subidas de hasta 11 MB, el mismo límite que el backend. En local sirve HTTP; para un despliegue expuesto habría que añadirle TLS ([ADR-18](adr/ADR-18-proxy-entrada-servicios.md)).
 
 El frontend es una SPA con rutas del navegador (`/incidencias/:id`, `/reportar`, `/historico`…). El servidor que publique `frontend/dist/` debe devolver `index.html` para cualquier ruta que no sea un archivo existente ni empiece por `/api`; de lo contrario, recargar o compartir un enlace a una incidencia daría un 404.
 

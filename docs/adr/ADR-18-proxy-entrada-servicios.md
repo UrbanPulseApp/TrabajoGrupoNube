@@ -59,3 +59,10 @@
 - **Notas (Notes):**
   Registrado en la Issue #100. Decisión de origen: [D-ARQ-03](../design-docs/documento-diseno.md#d-arq-03-acceso-del-frontend-a-los-servicios-api-gateway), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
   La tecnología, las rutas y la ubicación del proxy permanecen pendientes de validación técnica.
+
+  **Nota de implementación (Issue #109): proxy seleccionado.**
+  - **Nginx** (`nginx:1.28-alpine`). Solo enruta por prefijo, que es lo que permite esta decisión, y además sirve el build de la SPA desde el mismo origen. Alternativas descartadas: Spring Cloud Gateway (sería otro servicio Java con lógica, justo lo que la restricción quiere evitar), Traefik (su ventaja es el descubrimiento automático, innecesario con tres rutas fijas) y Caddy (válido, pero no aporta nada que Nginx no cubra y el equipo no lo ha usado).
+  - **Rutas públicas:** `/api/audit/**` → `audit-service:8082` (F5); `/api/**` → `backend:8080` (monolito); `/` → SPA, devolviendo `index.html` para las rutas del navegador. F4 no se publica: solo lo llama el monolito (ADR-31). Actuator tampoco se publica.
+  - **Despliegue local:** servicio `proxy` de Compose (perfiles `app` y `full`) en `http://localhost:${PROXY_PORT:-8000}`. La configuración está en `docker/proxy/nginx.conf`, montada en el contenedor.
+  - **Detalles:** resuelve los servicios con el DNS de Docker en cada petición, así que el proxy arranca aunque audit-service no esté levantado (esa ruta responde 502); `client_max_body_size 11m`, igual que el límite de subida del backend; reenvía `X-Forwarded-*` y el `X-Request-ID` del cliente, o genera uno si falta, y lo escribe en su log de accesos (ADR-21).
+  - **Pendiente para un despliegue expuesto:** TLS. En local se usa HTTP, como hasta ahora.

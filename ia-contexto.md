@@ -63,7 +63,8 @@
     ├── CONTRIBUTING.md              # Reglas de ramas, Conventional Commits y Pull Requests
     ├── README.md                    # Visión general, stack, guía de arranque y equipo
     ├── ia-contexto.md               # Documento maestro de contexto para IAs y desarrolladores
-    ├── docker-compose.yml           # Orquestación local de PostgreSQL 16
+    ├── docker-compose.yml           # PostgreSQL por defecto; perfiles app, audit, context y full (iteración 2)
+    ├── docker/                      # Dockerfile común de Spring Boot, proxy Nginx y script de usuarios de BD
     ├── .github/
     │   ├── ISSUE_TEMPLATE/issue-general.md
     │   ├── PULL_REQUEST_TEMPLATE.md

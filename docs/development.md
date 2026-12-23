@@ -95,6 +95,51 @@ Otros comandos disponibles en el frontend (definidos como scripts en `package.js
 | `npm run build` | Compila la build de producción |
 | `npm run preview` | Sirve localmente la build de producción |
 
+### 2.6. Arquitectura completa con Docker Compose (iteración 2)
+
+`docker compose up -d` sigue levantando **solo PostgreSQL**, para trabajar como en los apartados anteriores. El resto de contenedores se activan con **perfiles**, para levantar solo lo que necesitas (equipos con poca memoria, riesgo R-6):
+
+| Perfil | Contenedores | Para qué |
+|---|---|---|
+| *(ninguno)* | `postgres` | Desarrollo normal: backend desde el IDE y frontend con Vite. |
+| `app` | `backend` y `proxy` | Monolito y frontend en contenedores, detrás del proxy: `http://localhost:8000`. |
+| `audit` | `audit-db`, `rabbitmq` y `audit-service` | Microservicio de auditoría (F5) y broker. |
+| `context` | `context-db` y `context-service` | Microservicio de contexto externo (F4). |
+| `full` | Todos los anteriores | Arquitectura completa de la iteración 2. |
+| `observability` | `prometheus` y `grafana` | Pruebas de carga k6 ([ADR-13](adr/ADR-13-observabilidad-local-actuator-prometheus.md)). |
+
+```bash
+docker compose --profile app up -d --build      # monolito + proxy
+docker compose --profile full up -d --build     # todo
+docker compose --profile full ps                # estado y health checks
+docker compose --profile full logs -f backend   # logs de un servicio
+docker compose --profile full down              # parar (conserva los datos)
+```
+
+Se pueden combinar perfiles (`--profile app --profile audit`). `--build` vuelve a construir las imágenes con tu código actual; sin él se usa la última imagen construida.
+
+**Puertos en tu equipo:**
+
+| Servicio | Dirección | Notas |
+|---|---|---|
+| Proxy (SPA + API) | `http://localhost:8000` (`PROXY_PORT`) | Único punto de entrada del navegador ([ADR-18](adr/ADR-18-proxy-entrada-servicios.md)). |
+| PostgreSQL del monolito | `localhost:5432` | Igual que antes. |
+| BD de auditoría | `localhost:5433` | `urbanpulse_audit`; usuarios `audit_owner` y `audit_app`. |
+| BD de contexto | `localhost:5434` | `urbanpulse_context`; usuarios `context_owner` y `context_app`. |
+| RabbitMQ | `localhost:5672`, consola en `http://localhost:15672` | Usuario `RABBIT_USER` (por defecto `urbanpulse`). |
+
+`backend`, `audit-service` y `context-service` no se publican en el equipo: se accede a ellos a través del proxy, y F4 solo lo llama el monolito. Las bases de datos y RabbitMQ solo escuchan en `127.0.0.1`, para poder arrancar un servicio desde el IDE contra ellas.
+
+**Reglas para los servicios:**
+
+* **Dentro de Compose, los servicios se llaman por su nombre** (`backend:8080`, `audit-db:5432`, `rabbitmq:5672`), nunca por `localhost`, que dentro de un contenedor es el propio contenedor. Por eso `docker-compose.yml` fija `DATABASE_URL` del backend en vez de tomar el de `.env`.
+* **Imagen:** los tres servicios Spring Boot se construyen con el mismo `docker/spring-boot.Dockerfile`; solo necesitan un `pom.xml` en su carpeta (`backend/`, `audit-service/`, `context-service/`). Los perfiles `audit` y `context` funcionan en cuanto el código de cada servicio esté en `main`.
+* **Health check:** cada servicio debe responder `{"status":"UP"}` en `/actuator/health` sin autenticación, como el monolito. Compose espera a que la base de datos y el broker estén sanos antes de arrancar el servicio que depende de ellos.
+* **Usuarios de base de datos:** `docker/postgres/init-service-roles.sh` crea en el primer arranque el propietario (`*_owner`, ejecuta las migraciones Flyway) y el usuario de la aplicación (`*_app`, sin permisos sobre tablas). Cada servicio concede los permisos de sus tablas en sus migraciones ([ADR-19](adr/ADR-19-base-datos-por-servicio-migraciones.md)).
+* **Sin dependencias duras del monolito:** el backend arranca aunque F4 o el broker no estén levantados (degradación controlada, [ADR-33](adr/ADR-33-degradacion-controlada-contexto-externo.md) y [ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). Si `audit-service` no está levantado, el proxy responde 502 en `/api/audit/**` y el resto sigue funcionando.
+
+**Borrar los datos de un servicio:** `docker compose --profile audit down -v` puede borrar **todos** los volúmenes del proyecto, también el de tu PostgreSQL del monolito. Para borrar solo uno, usa `docker volume rm trabajogruponube_audit_db_data` (con los contenedores parados). El script de usuarios solo se ejecuta cuando el volumen está vacío.
+
 ---
 
 ## 3. Pruebas y validación

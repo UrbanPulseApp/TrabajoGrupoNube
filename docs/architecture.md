@@ -58,8 +58,8 @@ El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el
 | **Monolito (núcleo)** | Dominio de incidencias, reportes ciudadanos, usuarios y sesión. Emite los tokens y publica los eventos de dominio. | PostgreSQL actual, con la tabla de salida `outbox_events` | [ADR-02](adr/ADR-02-uso-springboot-api-rest-backend.md), [ADR-25](adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md) y [ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md) |
 | **Microservicio de contexto externo (F4)** | Extrae y normaliza datos de Open Data Málaga y AEMET y los sirve al monolito. | PostgreSQL propio | [ADR-28](adr/ADR-28-datasets-open-data-malaga.md) a [ADR-33](adr/ADR-33-degradacion-controlada-contexto-externo.md) |
 | **Microservicio de auditoría (F5)** | Recibe los eventos y ofrece su consulta a `AUDITOR` y `ADMIN`. | PostgreSQL propio, de solo inserción | [ADR-34](adr/ADR-34-catalogo-esquema-eventos-auditoria.md) a [ADR-37](adr/ADR-37-rol-auditor-autorizacion-microservicio.md) |
-| **Broker** | Entrega durable de los eventos del monolito a la auditoría. Tecnología por acordar en [#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109). | Colas persistentes | [ADR-16](adr/ADR-16-estilo-comunicacion-servicios.md) |
-| **Proxy de entrada** | Enruta por prefijo las peticiones del frontend, sin lógica de negocio. Tecnología por acordar en [#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109). | Ninguno | [ADR-18](adr/ADR-18-proxy-entrada-servicios.md) |
+| **Broker** | Entrega durable de los eventos del monolito a la auditoría. **RabbitMQ 4** ([#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109)). | Colas persistentes | [ADR-16](adr/ADR-16-estilo-comunicacion-servicios.md) |
+| **Proxy de entrada** | Enruta por prefijo las peticiones del frontend, sin lógica de negocio, y sirve la SPA. **Nginx** ([#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109)). | Ninguno | [ADR-18](adr/ADR-18-proxy-entrada-servicios.md) |
 
 Reglas comunes a todos los servicios:
 
