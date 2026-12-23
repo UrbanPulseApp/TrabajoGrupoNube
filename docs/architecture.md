@@ -17,6 +17,7 @@ UrbanPulse evoluciona de un monolito modular a un **monolito más microservicios
 | **API REST Backend** | Java 11 + Spring Boot | Exposición de endpoints REST, validaciones y lógica de negocio. |
 | **Lógica de negocio** | Servicios (`*Service`) | Reglas de dominio: ciclo de vida de incidencias, asignaciones, evidencias, notificaciones y analítica. |
 | **Capa de Persistencia** | Spring Data JPA / Hibernate | Mapeo objeto-relacional y consultas a la base de datos. |
+| **Migraciones** | Flyway | Esquema definido por migraciones SQL versionadas (`db/migration`); Hibernate solo lo valida ([ADR-19](adr/ADR-19-base-datos-por-servicio-migraciones.md)). |
 | **Base de Datos** | PostgreSQL 16 | Persistencia relacional de usuarios, incidencias, asignaciones, adjuntos, notificaciones y roles. |
 | **Seguridad** | Spring Security | Autenticación, autorización por rol, contraseñas con BCrypt, sesiones `HttpOnly` y protección CSRF ([ADR-12](adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)); identificadores `UUID` opacos contra IDOR ([ADR-10](adr/ADR-10-estandarizacion-identificadores-uuid-idor.md)). |
 | **Documentación de la API** | springdoc-openapi (OpenAPI 3 / Swagger UI) | Genera y expone la especificación OpenAPI del contrato REST. |

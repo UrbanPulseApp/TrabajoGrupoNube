@@ -113,7 +113,41 @@ Los tests necesitan el PostgreSQL de `docker compose up -d`, pero **no escriben 
 * Se ejecutan con el perfil `test` (`backend/src/test/resources/application-test.properties`), que usa el esquema `urbanpulse_test` dentro de la base `urbanpulse`. El esquema se crea solo; la aplicación sigue usando `public`.
 * Los tests que crean incidencias o asignaciones llevan `@Transactional` y se revierten al terminar.
 * Si añades un test `@SpringBootTest`, declara siempre `@ActiveProfiles("test")`, y `@Transactional` si escribe datos.
-* Puedes borrar el esquema de test cuando quieras con `DROP SCHEMA urbanpulse_test CASCADE;`; se recrea en la siguiente ejecución.
+* Flyway vacía y reconstruye `urbanpulse_test` desde `V1` cada vez que arranca un contexto de test, así que cada ejecución comprueba también que las migraciones funcionan desde cero. Puedes borrar el esquema cuando quieras con `DROP SCHEMA urbanpulse_test CASCADE;`.
+
+### 3.1. Migraciones de base de datos (Flyway)
+
+El esquema **no lo genera Hibernate**: lo definen migraciones SQL versionadas que aplica Flyway al arrancar (ADR-19). Hibernate solo comprueba que las entidades coinciden con las tablas (`spring.jpa.hibernate.ddl-auto=validate`). Si añades o cambias una entidad sin su migración, **el backend no arranca** y los tests fallan.
+
+**Crear una migración:**
+
+1. Crea un fichero en `backend/src/main/resources/db/migration` con el siguiente número libre: `V<n>__descripcion_en_snake_case.sql` (dos guiones bajos). Por ejemplo, `V2__create_outbox_events.sql`.
+2. Escribe SQL plano de PostgreSQL (`CREATE TABLE`, `ALTER TABLE`, `CREATE INDEX`, `INSERT ... SELECT` para migrar datos). No uses sintaxis propia de Flyway ni migraciones en Java.
+3. Ajusta la entidad JPA para que coincida exactamente (nombres, tipos y nulabilidad).
+4. Ejecuta `mvn test`: los tests aplican todas las migraciones en `urbanpulse_test` y validan las entidades.
+5. Arranca el backend: Flyway aplica la migración nueva sobre tu base de desarrollo.
+
+**Reglas:**
+
+* **Nunca modifiques una migración que ya esté en `main`.** Flyway guarda una suma de control de cada fichero aplicado y se niega a arrancar si cambia. Para corregir algo, crea otra migración.
+* Si dos ramas usan el mismo número, la segunda en fusionarse debe renumerar la suya antes de entrar en `main`.
+* Las migraciones de datos (por ejemplo, crear un `Report` por cada incidencia existente, F3) deben ser **idempotentes** y conservar los datos.
+* La tabla `flyway_schema_history` registra qué versiones se han aplicado; no la edites a mano.
+
+**Bases creadas antes de Flyway:** si tu base local ya tenía las tablas creadas por Hibernate, la primera vez que arranques el backend Flyway la marcará como versión 1 (`<< Flyway Baseline >>`) sin tocar los datos y aplicará solo las migraciones posteriores. Si tu esquema local se había desviado del de `main` (columnas sobrantes o tablas de pruebas), lo más sencillo es recrear la base con `docker compose down -v && docker compose up -d`; ten en cuenta que **esto borra tus datos locales**.
+
+**Patrón para los microservicios (contexto externo y auditoría):** misma herramienta y misma convención, con su propia base y su propia carpeta `db/migration` (no se comparten migraciones entre servicios). Las migraciones se ejecutan con el usuario propietario del esquema y la aplicación con un usuario de privilegios mínimos:
+
+```properties
+spring.jpa.hibernate.ddl-auto=validate   # o none
+spring.flyway.user=${<SERVICIO>_DB_OWNER_USER}
+spring.flyway.password=${<SERVICIO>_DB_OWNER_PASSWORD}
+spring.datasource.username=${<SERVICIO>_DB_USER}
+```
+
+En sus tests, cada servicio aísla su base según ADR-14 y aplica sus migraciones desde cero.
+
+> Al arrancar aparece el aviso *"Flyway upgrade recommended: PostgreSQL 16 is newer than this version of Flyway"*. Spring Boot 2.6 incluye Flyway 8.0, que no está certificado para PostgreSQL 16, pero funciona con nuestras migraciones (ver ADR-19).
 
 > La **integración continua** (`.github/workflows/ci.yml`) ejecuta exactamente `mvn -B verify --file backend/pom.xml` en cada Pull Request hacia `main`, levantando un PostgreSQL 16 como servicio y usando **JDK 11**. Si en local pasa `mvn verify` con JDK 11, debería pasar en CI.
 

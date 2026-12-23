@@ -50,7 +50,7 @@
 
 ### Stack Tecnológico
 
-* **Backend:** Java 11, Spring Boot 2.6, Spring Web, Spring Data JPA (Hibernate), Spring Security, SpringDoc OpenAPI (`/swagger-ui.html`), Jackson.
+* **Backend:** Java 11, Spring Boot 2.6, Spring Web, Spring Data JPA (Hibernate), Flyway (migraciones SQL versionadas en `backend/src/main/resources/db/migration`; Hibernate solo valida el esquema, ADR-19), Spring Security, SpringDoc OpenAPI (`/swagger-ui.html`), Jackson.
 * **Frontend:** React, Vite (Node 20 recomendado en `.nvmrc`), React Leaflet (mapas interactivos centrados en Málaga), CSS modularizado por componente/vista con soporte de temas (`theme.css`, `ui.css`).
 * **Base de Datos:** PostgreSQL 16 (orquestada en desarrollo local mediante `docker-compose.yml`).
 * **Configuración 12-Factor App:** Variables de entorno definidas en `.env` (ignorado en `.gitignore` junto con el directorio local de adjuntos) a partir de `.env.example`.
