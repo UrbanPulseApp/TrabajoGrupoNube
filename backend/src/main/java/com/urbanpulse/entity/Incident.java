@@ -2,6 +2,8 @@ package com.urbanpulse.entity;
 
 import com.urbanpulse.enums.IncidentStatus;
 import com.urbanpulse.enums.ReportLinkType;
+import org.hibernate.annotations.DynamicUpdate;
+
 import javax.persistence.*;
 
 import java.time.LocalDateTime;
@@ -10,7 +12,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
+// Only the changed columns are updated: a status change must not overwrite the report counter that
+// another transaction has just incremented, nor the other way round.
 @Entity
+@DynamicUpdate
 @Table(name = "incidents")
 public class Incident {
 
@@ -71,6 +76,26 @@ public class Incident {
         reports.add(report);
         reportCount = 1;
         lastReportedAt = createdAt;
+        return report;
+    }
+
+    /**
+     * Adds a report that a citizen confirmed as this same problem (ADR-26). The incident keeps its own
+     * text, category and location. A person who reports again is not counted twice.
+     *
+     * @param reporterId user who reports, or null when it is unknown (counted as a different person)
+     */
+    public Report addConfirmedReport(UUID reporterId, String description, String category,
+                                     Double latitude, Double longitude, LocalDateTime reportedAt) {
+        boolean alreadyCounted = reporterId != null
+                && reports.stream().anyMatch(report -> reporterId.equals(report.getReporterId()));
+        Report report = new Report(this, reporterId, description, category, latitude, longitude,
+                ReportLinkType.CITIZEN_CONFIRMED, reportedAt);
+        reports.add(report);
+        if (!alreadyCounted) {
+            reportCount++;
+        }
+        lastReportedAt = reportedAt;
         return report;
     }
 

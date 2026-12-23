@@ -22,5 +22,6 @@ export async function apiFetch(url, options = {}) {
 
 export async function responseError(response, fallback) {
   const data = await response.json().catch(() => null);
-  return new Error(data?.detail || data?.message || fallback);
+  // `code` is the stable error code of the API (ApiError), for screens that react to one in particular.
+  return Object.assign(new Error(data?.detail || data?.message || fallback), { status: response.status, code: data?.code });
 }

@@ -85,6 +85,22 @@ class ReportMigrationTest {
     }
 
     @Test
+    void shouldLinkExistingAttachmentsToTheOnlyReportOfTheirIncident() {
+        UUID incidentId = insertLegacyIncident("Bache profundo", "STREET", "REPORTED", CREATED_AT);
+        UUID attachmentId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO " + SCHEMA + ".attachments "
+                        + "(id, incident_id, filename, content_type, size, storage_location, created_at) "
+                        + "VALUES (?, ?, 'informe.pdf', 'application/pdf', 10, 'informe', ?)",
+                attachmentId, incidentId, CREATED_AT);
+
+        flywayUpTo("latest").migrate();
+
+        Object reportId = jdbcTemplate.queryForMap(
+                "SELECT report_id FROM " + SCHEMA + ".attachments WHERE id = ?", attachmentId).get("report_id");
+        assertThat(reportId).isEqualTo(findOnlyReportOf(incidentId).get("id"));
+    }
+
+    @Test
     void shouldNotDuplicateReportsWhenTheMigrationRunsAgain() throws Exception {
         UUID incidentId = insertLegacyIncident("Bache profundo", "STREET", "REPORTED", CREATED_AT);
         flywayUpTo("latest").migrate();

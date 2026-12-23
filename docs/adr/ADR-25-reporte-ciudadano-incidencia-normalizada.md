@@ -96,4 +96,10 @@
   - **Migración:** `V2__create_reports.sql` crea la tabla `reports`, añade `report_count` y `last_reported_at` a `incidents` y da a cada incidencia existente su reporte `ORIGINAL` sin autor. Se puede ejecutar varias veces sin duplicar reportes.
   - **Invariante:** `POST /api/incidents` y la carga inicial crean ya la incidencia con su reporte. `initial-data.json` no cambia: sus incidencias se cargan con un reporte sin autor. El sembrado de k6 (`seed-volume.sql`) también crea los reportes.
   - **Máquina de estados:** `ia-contexto.md`, `acuerdo-api.md` e `IncidentStatus.canTransitionTo` ya coincidían; `MERGED` se añade con la fusión (#118).
-  - **Pendiente en otras issues:** `POST /api/reports` (#117); `mergedIntoIncidentId`, `version` y `MERGED` (#118); `report_incident_links` y las consultas de reportes (#119).
+  - **Pendiente en otras issues:** el alta de reportes (#117); `mergedIntoIncidentId`, `version` y `MERGED` (#118); `report_incident_links` y las consultas de reportes (#119).
+
+- **Nota de implementación (Issue #117):**
+  - **Alta:** `POST /api/reports` (`ReportService`) crea una incidencia o se suma a la que indica `targetIncidentId`. `POST /api/incidents` está marcado como obsoleto y usa el mismo registro interno, así que los guiones de k6 siguen funcionando.
+  - **Título:** solo es obligatorio cuando el reporte crea una incidencia.
+  - **Concurrencia:** la incidencia se bloquea (`SELECT ... FOR UPDATE`) mientras se suma un reporte, e `Incident` usa `@DynamicUpdate` para que un cambio de estado simultáneo no pise `report_count`. La columna `version` llega con la fusión (#118).
+  - **Evidencias:** `V3__add_report_to_attachments.sql` añade `report_id` a `attachments` y liga las evidencias existentes al reporte original de su incidencia. El límite de 4 evidencias por incidencia no cambia.

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, X } from "lucide-react";
-import { relativeTime } from "../../lib/incidentMeta.js";
+import { ArrowRight, Users, X } from "lucide-react";
+import { relativeTime, reportCountLabel } from "../../lib/incidentMeta.js";
 import StatusPill from "../ui/StatusPill.jsx";
 import CategoryBadge from "../ui/CategoryBadge.jsx";
 import "./incidents.css";
@@ -13,6 +13,7 @@ export default function IncidentPreview({ incident, onClose }) {
       <div className="map-preview-top">
         <StatusPill status={incident.status} />
         <span className="meta-item">{relativeTime(incident.createdAt)}</span>
+        {incident.reportCount > 1 && <span className="meta-item"><Users aria-hidden="true" /> {reportCountLabel(incident.reportCount)}</span>}
       </div>
       <h3 className="map-preview-title">
         <Link to={`/incidencias/${incident.id}`} className="map-preview-link">{incident.title}</Link>

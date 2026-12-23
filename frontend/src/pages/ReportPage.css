@@ -64,9 +64,25 @@
 .review dt { color: var(--muted); font-size: 0.875rem; }
 .review dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .review-desc { font-weight: 400 !important; color: var(--ink-2); white-space: pre-line; }
-.dup-list { display: grid; gap: 6px; margin-top: 8px; }
-.dup-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.dup-list a { font-weight: 650; color: inherit; }
+
+/* ¿Es el mismo problema? Incidencias abiertas cerca del punto marcado */
+.same-problem { border: 0; padding: 0; margin: 0; min-width: 0; }
+.same-problem legend { padding: 0; margin-bottom: 4px; font-size: 1.05rem; font-weight: 700; }
+.candidate-list { display: grid; gap: 8px; margin-top: 12px; }
+.candidate {
+  display: flex; align-items: flex-start; border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  transition: border-color 0.15s, background 0.15s;
+}
+.candidate:hover { border-color: var(--brand); }
+.candidate.is-checked { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+.candidate:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.candidate label { flex: 1; min-width: 0; display: flex; gap: 10px; padding: 12px 14px; cursor: pointer; }
+.candidate input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--brand); outline: none; }
+.candidate-body { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.candidate-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.candidate > a { padding: 12px 14px; font-weight: 600; font-size: 0.875rem; }
+.joining { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--brand-soft); }
+.joining > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 
 .report-done { display: grid; justify-items: center; gap: 14px; text-align: center; padding: 44px 24px; }
 .report-done-icon { width: 32px; height: 32px; color: var(--st-resolved); }

@@ -124,7 +124,7 @@
 * **Estandarización UUID:** Todas las entidades principales y DTOs utilizan identificadores opacos de tipo `UUID` para evitar vulnerabilidades **IDOR** (*Insecure Direct Object Reference*) y garantizar consistencia en toda la API.
 * **Entidades Centrales del Dominio:**
   * `Incident`: Núcleo del sistema y raíz del agregado de reportes, con título, descripción, categoría, estado (`IncidentStatus`), coordenadas (`latitude`, `longitude`), número de personas que la han reportado (`reportCount`) y marcas temporales (`createdAt`, `lastReportedAt`).
-  * `Report`: Lo que envía cada ciudadano (ADR-25): texto, categoría, ubicación, fecha, autor (`reporterId`, solo el UUID) y cómo se vinculó a su incidencia (`ReportLinkType`). Es inmutable, no tiene estado propio y **solo se crea a través de `Incident`**, que siempre tiene al menos uno. Quién reporta es un dato personal: las respuestas públicas solo llevan `reportCount`.
+  * `Report`: Lo que envía cada ciudadano (ADR-25): texto, categoría, ubicación, fecha, autor (`reporterId`, solo el UUID) y cómo se vinculó a su incidencia (`ReportLinkType`). Es inmutable, no tiene estado propio y **solo se crea a través de `Incident`**, que siempre tiene al menos uno. El alta es `POST /api/reports` (`ReportService`): crea una incidencia o, si el ciudadano confirma que es el mismo problema, se suma a una existente; `POST /api/incidents` está obsoleto. Quién reporta es un dato personal: las respuestas públicas solo llevan `reportCount`.
   * `User`: Ciudadanos y personal municipal con email único, contraseña encriptada (`BCrypt`), nombre, rol (`Role`), estado activo y fecha de alta.
   * `StatusChange`: Registro histórico inmutable de cada transición de estado de una incidencia, incluyendo actor, motivo (`reason`) y marca temporal.
   * `Assignment`: Vinculación operativa temporal entre una incidencia y un departamento, equipo o técnico (`AssignmentStatus`), con notas de seguimiento.
@@ -146,6 +146,7 @@
 * **Invariantes Operativas:**
   * **Asignaciones:** Solo se admite **una asignación activa simultánea** por incidencia, y únicamente cuando la incidencia se encuentra en estado `VALIDATED` o `REOPENED`. Tanto operadores/administradores como el técnico asignado (`TECHNICIAN`) pueden actualizar el progreso y las notas técnicas mediante `PATCH /api/incidents/{incidentId}/assignments/{assignmentId}`.
   * **Evidencias (`Attachment`):** Validación estricta de tipos MIME permitidos (`JPEG`, `PNG`, `WEBP`, `PDF`), tamaño máximo por archivo (10 MB) y límite máximo de archivos por incidencia (4), protegiendo el almacenamiento frente a *path traversal*.
+  * **Agrupación de reportes (ADR-26):** un reporte solo se puede sumar a una incidencia activa (`IncidentStatus.isActive`, incluye `REOPENED`), de la misma categoría y dentro del radio `REPORT_GROUPING_RADIUS_METERS` (50 m por defecto). La regla está en `ReportGroupingCriterion` y nada se agrupa sin confirmación de una persona. El frontend no guarda ningún radio propio. La incidencia se bloquea al sumar un reporte y `Incident` usa `@DynamicUpdate` para que un cambio de estado simultáneo no pise `reportCount`.
   * **Cálculo Espacial:** Las consultas de proximidad (vinculación de `UrbanAsset` cercanos y detección preventiva de duplicados en `/api/incidents/duplicates`) aplican prefiltrado por *bounding box* seguido de cálculo métrico mediante la fórmula de **Haversine**.
   * **Paginación (ADR-20, `com.urbanpulse.pagination.PageParameters`):** los listados que crecen sin límite (`GET /api/incidents`, asignaciones de una incidencia y notificaciones de un usuario) devuelven el `Page` de Spring con `page` desde 0 y `size` 1-100 (por defecto 20), con `id` como último criterio de orden. Todo listado nuevo debe construir su `Pageable` con `PageParameters.of`. Las capas de mapa (`/api/incidents/map`, `/api/opendata/incidents`) no se paginan: se limitan con `limit` (máximo 5.000) e informan del recorte.
   * **Datos Abiertos Históricos:** Ingesta local desde `backend/src/main/resources/data/gecor/` (coordenadas WGS84 EPSG:4326 con `LONGITUD` y `LATITUD`) para visualización y análisis histórico sin depender de disponibilidad de red externa.
@@ -169,9 +170,9 @@
   * `ThemeContext.jsx`: Alternancia de tema claro/oscuro (`ThemeToggle.jsx` + `theme.css`).
   * `ToastContext.jsx`: Sistema de notificaciones visuales en interfaz.
 * **Patrones de Interfaz y Red:**
-  * **Capa HTTP Unificada (`frontend/src/services/`):** Todas las peticiones al backend pasan por `ApiClient.js` y los servicios de dominio (`AuthService.js`, `IncidentService.js`), enviando siempre `credentials: 'include'` y parseando errores `ApiError`.
+  * **Capa HTTP Unificada (`frontend/src/services/`):** Todas las peticiones al backend pasan por `ApiClient.js` y los servicios de dominio (`AuthService.js`, `IncidentService.js`, `ReportService.js`), enviando siempre `credentials: 'include'` y parseando errores `ApiError`.
   * **Prevención de Condiciones de Carrera:** Las vistas de listado y filtrado dinámico (`ExplorePage.jsx`) cancelan peticiones en vuelo obsoletas mediante `AbortController`.
-  * **Flujos Clave de Usuario:** Exploración sobre mapa de Málaga (`MapSurface.jsx`), reporte geolocalizado con detección preventiva de duplicados en tiempo real y subida en dos fases (`ReportPage.jsx` + `PickerMap.jsx`), gestión operativa adaptada al rol (`IncidentDetailPage.jsx` + `IncidentOperations.jsx`), consulta de histórico abierto (`HistoricPage.jsx`) y analítica territorial (`AnalyticsPage.jsx`).
+  * **Flujos Clave de Usuario:** Exploración sobre mapa de Málaga (`MapSurface.jsx`), reporte geolocalizado en el que el ciudadano dice si es uno de los problemas ya avisados cerca, con subida en dos fases (`ReportPage.jsx` + `PickerMap.jsx`), gestión operativa adaptada al rol (`IncidentDetailPage.jsx` + `IncidentOperations.jsx`), consulta de histórico abierto (`HistoricPage.jsx`) y analítica territorial (`AnalyticsPage.jsx`).
 
 ---
 
@@ -203,7 +204,7 @@
 
 ### Iteración 2: decisiones aceptadas y pendientes de implementar
 
-El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), la emisión de tokens del monolito (ADR-17, sección 4.C) y la entidad `Report` (ADR-25, sección 4.A), que ya están implementadas:
+El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), la emisión de tokens del monolito (ADR-17, sección 4.C) y los reportes ciudadanos con su alta (ADR-25 y ADR-26, secciones 4.A y 4.B; faltan las sugerencias al operador), que ya están implementados:
 
 * **Servicios:** el monolito conserva el dominio de incidencias y la sesión; se añaden los microservicios de contexto externo (F4) y de auditoría (F5), cada uno con su propia base de datos PostgreSQL y sus migraciones (ADR-19, ADR-30 y ADR-36). No se comparten tablas, claves foráneas ni entidades entre servicios.
 * **Comunicación:** REST síncrono del monolito a F4 (ADR-31) y eventos durables hacia F5 mediante tabla de salida y broker (ADR-16, ADR-34 y ADR-35). Un proxy de entrada da al frontend un único origen (ADR-18).

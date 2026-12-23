@@ -94,6 +94,13 @@ public class GlobalExceptionHandler {
                 "Invalid state transition", ex.getMessage(), request, null);
     }
 
+    @ExceptionHandler(ReportTargetNotEligibleException.class)
+    public ResponseEntity<ApiError> handleReportTargetNotEligible(ReportTargetNotEligibleException ex,
+                                                                  HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, "REPORT_TARGET_NOT_ELIGIBLE",
+                "Report target not eligible", ex.getMessage(), request, null);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex,
                                                      HttpServletRequest request) {

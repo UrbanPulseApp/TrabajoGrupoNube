@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Clock, Copy, FileSearch, Map as MapIcon, Navigation, Share2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Clock, Copy, FileSearch, Map as MapIcon, Navigation, Share2, TriangleAlert, Users } from "lucide-react";
 import {
   findDuplicateIncidents, getIncident, getIncidentAttachments, getIncidentContext, getIncidentStatusChanges,
 } from "../services/IncidentService.js";
-import { formatDateTime, relativeTime, shortRef } from "../lib/incidentMeta.js";
+import { formatDateTime, relativeTime, reportCountLabel, shortRef } from "../lib/incidentMeta.js";
 import useDocumentTitle from "../lib/useDocumentTitle.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -58,7 +58,7 @@ export default function IncidentDetailPage() {
         getIncidentStatusChanges(id),
         getIncidentAttachments(id),
         getIncidentContext(id),
-        findDuplicateIncidents(data.location.latitude, data.location.longitude, null, 300),
+        findDuplicateIncidents(data.location.latitude, data.location.longitude, { radiusMeters: 300 }),
       ]);
       if (signal?.aborted) return;
       setChanges(history.status === "fulfilled" ? history.value : []);
@@ -127,6 +127,7 @@ export default function IncidentDetailPage() {
         <h1>{incident.title}</h1>
         <div className="detail-meta">
           <span className="meta-item"><Clock aria-hidden="true" /> Registrada el {formatDateTime(incident.createdAt)} ({relativeTime(incident.createdAt)})</span>
+          <span className="meta-item"><Users aria-hidden="true" /> {reportCountLabel(incident.reportCount)}</span>
           <button type="button" className="ref-chip" onClick={() => copy(incident.id, "Referencia copiada")} title="Copiar la referencia completa">
             Ref. {shortRef(incident.id)} <Copy size={13} aria-hidden="true" />
           </button>

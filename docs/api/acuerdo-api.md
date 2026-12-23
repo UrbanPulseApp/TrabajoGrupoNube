@@ -67,7 +67,7 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Operación | Permiso |
 |---|---|
 | Listar/consultar incidencias, mapa, contexto urbano, duplicados, historial y descargar evidencias | Público |
-| Registrar incidencias y subir evidencias | `CITIZEN`, `OPERATOR`, `ADMIN` |
+| Enviar reportes, registrar incidencias y subir evidencias | `CITIZEN`, `OPERATOR`, `ADMIN` |
 | Cambiar estado de una incidencia | `OPERATOR`, `ADMIN` |
 | Crear asignaciones | `OPERATOR`, `ADMIN` |
 | Listar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
@@ -86,10 +86,10 @@ Las respuestas públicas no incluyen correos, contraseñas ni el identificador d
 
 | Método y ruta | Función |
 |---|---|
-| `POST /api/incidents` | Registra una incidencia en `REPORTED` con su reporte original, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
+| `POST /api/incidents` | **Obsoleto:** usa `POST /api/reports`. Registra una incidencia en `REPORTED` con su reporte original, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
 | `GET /api/incidents` | Lista paginada (§13.2) con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. |
 | `GET /api/incidents/map` | Devuelve las incidencias situadas dentro de un área para pintarlas en el mapa. |
-| `GET /api/incidents/duplicates` | Detecta posibles incidencias duplicadas en un radio (metros) por coordenadas y categoría. |
+| `GET /api/incidents/duplicates` | Incidencias activas (`REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` y `REOPENED`) cerca de un punto, de la más cercana a la más lejana. `latitude` y `longitude` son obligatorios; `category` y `radiusMeters`, opcionales. |
 | `GET /api/incidents/{id}` | Consulta el detalle de la incidencia. |
 | `GET /api/incidents/{id}/context` | Consulta el contexto urbano enriquecido (barrio, distrito, clima, tráfico, observaciones y activos físicos cercanos). |
 | `PATCH /api/incidents/{id}` | Cambia estado según la máquina de estados y conserva el motivo en historial. |
@@ -97,7 +97,7 @@ Las respuestas públicas no incluyen correos, contraseñas ni el identificador d
 
 Ejemplo de listado: `GET /api/incidents?status=REPORTED&q=farola&page=0&size=10&sort=-createdAt`.
 Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&limit=1000`. Los cuatro límites geográficos son obligatorios y `limit` es opcional (1-5000, por defecto 5000); los valores no válidos devuelven `400`. La respuesta es una lista sin paginar, de la más reciente a la más antigua, con `id`, `title`, `description`, `category`, `status`, `createdAt`, `latitude`, `longitude` y `reportCount`. Si hay más incidencias que `limit`, se devuelven las más recientes sin avisar del recorte; [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) cambia esta respuesta en la iteración 2 ([#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)).
-Ejemplo de duplicados: `GET /api/incidents/duplicates?latitude=36.7185&longitude=-4.4205&category=CALZADA&radiusMeters=50`. El cálculo (prefiltrado por *bounding box* y distancia Haversine) se justifica en [ADR-11](../adr/ADR-11-deteccion-preventiva-incidencias-duplicadas.md).
+Ejemplo de duplicados: `GET /api/incidents/duplicates?latitude=36.7185&longitude=-4.4205&category=STREET`. Sin `radiusMeters` se usa el radio de agrupación configurado en el servidor (`REPORT_GROUPING_RADIUS_METERS`, 50 m por defecto), el mismo que aplica `POST /api/reports`. El cálculo (prefiltrado por *bounding box* y distancia Haversine) se justifica en [ADR-11](../adr/ADR-11-deteccion-preventiva-incidencias-duplicadas.md).
 
 El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason` es obligatorio para `REJECTED`. Transiciones admitidas: `REPORTED → VALIDATED/REJECTED`, `VALIDATED → ASSIGNED/REJECTED`, `ASSIGNED → IN_PROGRESS/VALIDATED`, `IN_PROGRESS → RESOLVED`, `RESOLVED → CLOSED/REOPENED` y `REOPENED → ASSIGNED/IN_PROGRESS`.
 
@@ -110,6 +110,44 @@ El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason
 La API sirve las incidencias resueltas del conjunto GECOR (año 2026), publicado por el [Ayuntamiento de Málaga](https://datosabiertos.malaga.eu/dataset/incidencias-resueltas-en-la-via-publica-para-el-ano-2026), desde un CSV incluido en el backend (`backend/src/main/resources/data/gecor/gecor-2026.csv`), por lo que no requiere conexión a Internet. Los datos no se insertan en las tablas operativas de UrbanPulse. Para añadir otro año, incorpora `gecor-<año>.csv` en esa carpeta y añade el año a `SUPPORTED_YEARS` de `OpenDataIncidentService`. Atribución: Ayuntamiento de Málaga, Open Data Málaga, conjunto GECOR, licencia CC BY 4.0.
 
 No se pagina: es la capa de un mapa, igual que `GET /api/incidents/map` ([ADR-20](../adr/ADR-20-formato-comun-paginacion.md), [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md)). Se limita a `limit` puntos en el orden del fichero (`GECOR-<año>-<fila>`); si hay más, `truncated` es `true` y `totalAvailable` indica cuántos hay. El CSV de 2026 tiene 5.000 expedientes válidos, así que hoy la respuesta por defecto es completa. Un `limit` fuera de rango devuelve `400`.
+
+### Reportes ciudadanos (`/api/reports`)
+
+| Método y ruta | Función |
+|---|---|
+| `POST /api/reports` | Registra lo que envía un ciudadano. Con `targetIncidentId` se suma a esa incidencia; sin él, crea una incidencia nueva en `REPORTED`. Devuelve `201 Created`. |
+
+El formulario consulta primero `GET /api/incidents/duplicates` y el ciudadano dice si es el mismo problema. Nada se agrupa sin esa confirmación ([ADR-26](../adr/ADR-26-criterio-modo-agrupacion-reportes.md)).
+
+```json
+{
+  "targetIncidentId": "b3f1c2a4-1e2d-4c5b-8a9f-0d1e2f3a4b5c",
+  "description": "Sigue sin cambiar a verde.",
+  "category": "TRAFFIC_LIGHT",
+  "latitude": 36.7185,
+  "longitude": -4.4202
+}
+```
+
+* `title` solo es obligatorio cuando no hay `targetIncidentId`, porque da nombre a la incidencia nueva. Al sumarse no se usa.
+* Para sumarse, la incidencia debe estar activa, ser de la misma categoría y estar dentro del radio de agrupación. Si no lo cumple, por ejemplo porque se ha resuelto mientras el ciudadano rellenaba el formulario, devuelve `409` con el código `REPORT_TARGET_NOT_ELIGIBLE`. Si no existe, `404`.
+* Al sumarse no cambian el título, la descripción, la categoría, la ubicación ni el estado de la incidencia. Un mismo ciudadano puede reportar varias veces la misma incidencia, pero `reportCount` lo cuenta una sola vez.
+
+Respuesta:
+
+```json
+{
+  "reportId": "5c0f7f0e-8a53-4b0e-9a55-3f0d2b1c4e6a",
+  "incidentId": "b3f1c2a4-1e2d-4c5b-8a9f-0d1e2f3a4b5c",
+  "linkType": "CITIZEN_CONFIRMED",
+  "description": "Sigue sin cambiar a verde.",
+  "category": "TRAFFIC_LIGHT",
+  "location": { "latitude": 36.7185, "longitude": -4.4202 },
+  "createdAt": "2026-12-23T10:30:00"
+}
+```
+
+`linkType` es `ORIGINAL` cuando el reporte crea la incidencia y `CITIZEN_CONFIRMED` cuando se suma a una. La respuesta no incluye quién reporta.
 
 ## 5. Contexto urbano y activos físicos
 
@@ -144,9 +182,11 @@ Las notas de un `PATCH` se agregan a las notas existentes. Cerrar una asignació
 
 | Método y ruta | Función |
 |---|---|
-| `POST /api/incidents/{id}/attachments` | Recibe `multipart/form-data` con PDF o imagen. Rechaza archivos sobre 10 MB, verifica formato por contenido y reserva un cupo contando cargas pendientes. Las imágenes se reenvían desde backend a Cloudinary; PDF permanece en disco local. |
+| `POST /api/incidents/{id}/attachments` | Recibe `multipart/form-data` con PDF o imagen (`file`) y, opcionalmente, el reporte al que pertenece (`reportId`). Rechaza archivos sobre 10 MB, verifica formato por contenido y reserva un cupo contando cargas pendientes. Las imágenes se reenvían desde backend a Cloudinary; PDF permanece en disco local. |
 | `GET /api/incidents/{id}/attachments` | Lista metadatos; para imágenes Cloudinary incluye URL original, miniatura optimizada y dimensiones verificadas. No se pagina: como mucho hay 4 evidencias por incidencia, límite que se aplica al subirlas. |
 | `GET /api/incidents/{id}/attachments/{attachmentId}` | Redirige las imágenes a Cloudinary y descarga PDF/adjuntos locales desde el backend. |
+
+Con `reportId`, la evidencia queda ligada a ese reporte. Solo puede hacerlo quien lo envió (`403` si es de otra persona) y el reporte debe ser de esa incidencia (`404` si no lo es). Las evidencias de los reportes cuentan para el mismo límite de 4 por incidencia.
 
 Las imágenes nuevas se almacenan en Cloudinary y PostgreSQL conserva su referencia y dimensiones verificadas. Las reservas pendientes caducan y se concilian mediante reintentos de borrado; los fallos quedan registrados en la reserva. Los PDF y registros históricos permanecen fuera de PostgreSQL en `uploads/attachments` por defecto. Configura `ATTACHMENTS_DIRECTORY` con almacenamiento persistente al desplegar. La subida de imágenes requiere las variables de backend `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. La política de acceso, retención y datos personales sigue pendiente de validación; no habilites el proveedor en un despliegue público hasta acordarla (§7.6 del documento de diseño).
 
