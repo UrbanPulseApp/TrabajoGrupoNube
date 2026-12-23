@@ -1,4 +1,5 @@
 import { apiFetch, responseError } from "./ApiClient.js";
+import { clearServiceTokens } from "./ServiceTokenService.js";
 
 export async function getCsrfToken() {
   await apiFetch("/api/auth/csrf");
@@ -37,6 +38,8 @@ export async function registerCitizen(account) {
 }
 
 export async function logout() {
+  // Tokens for the microservices must not outlive the session (ADR-17).
+  clearServiceTokens();
   await getCsrfToken();
   const response = await apiFetch("/api/auth/logout", { method: "POST" });
   if (!response.ok && response.status !== 204) throw await responseError(response, "No se pudo cerrar sesión");

@@ -34,7 +34,7 @@
   - Configurar el enrutamiento y TLS en desarrollo/despliegue, y acordar las rutas públicas con los responsables de F5.
   - Configurar el cliente React para usar rutas del mismo origen, no hostnames de Docker ni URLs de servicios internos.
   - F5 valida el token y el rol del usuario aunque la petición llegue a través del proxy.
-  - El mecanismo para proporcionar/renovar el token de usuario de ADR-17 debe acordarse con la implementación del frontend; el proxy no lo resuelve por sí solo.
+  - El mecanismo para proporcionar/renovar el token de usuario de ADR-17 debe acordarse con la implementación del frontend; el proxy no lo resuelve por sí solo. Acordado en la Issue #111: la SPA lo pide a `POST /api/auth/tokens`, lo guarda solo en memoria y lo envía como `Authorization: Bearer` a `/api/audit/**`, que el proxy reenvía sin tocar la cabecera.
 
 - **Decisiones relacionadas (Related decisions):**
   - [D-ARQ-03](../design-docs/documento-diseno.md#d-arq-03-acceso-del-frontend-a-los-servicios-api-gateway): proxy/reverse proxy mínimo.

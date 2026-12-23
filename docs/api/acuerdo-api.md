@@ -28,8 +28,37 @@ La API entrega JSON, utiliza DTOs y responde con el formato común `ApiError`. L
 | `POST /api/auth/logout` | Sesión iniciada (sin CSRF) | Cierra la sesión, invalida la sesión y borra las cookies `JSESSIONID` y `XSRF-TOKEN`. Devuelve `204`. |
 | `POST /api/users` | Público + CSRF | Registra una cuenta ciudadana con identificador `UUID`. El cliente no puede elegir su rol. |
 | `POST /api/admin/users` | `ADMIN` + CSRF | Crea cuentas con rol municipal. |
+| `POST /api/auth/tokens` | Sesión iniciada + CSRF | Emite un token de acceso de 5 minutos para un microservicio (ver más abajo). |
 
 Las contraseñas se guardan con **BCrypt**. La cookie de sesión es **`HttpOnly`**; la cookie `XSRF-TOKEN` permite al frontend adjuntar el token CSRF. El primer administrador se crea al iniciar el backend cuando están definidas `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD`. No se usan credenciales predeterminadas.
+
+### Tokens de acceso para los microservicios
+
+Los microservicios no aceptan la cookie de sesión. La SPA cambia su sesión por un **JWT RS256 de 5 minutos** para una audiencia concreta ([ADR-17](../adr/ADR-17-autenticacion-entre-servicios.md), [#111](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/111)) y lo envía como `Authorization: Bearer <token>`.
+
+```
+POST /api/auth/tokens
+{ "audience": "urbanpulse-audit" }
+
+HTTP/1.1 200 OK
+Cache-Control: no-store
+{
+  "accessToken": "eyJ...",
+  "tokenType": "Bearer",
+  "expiresIn": 300,
+  "expiresAt": "2026-12-18T10:05:00Z",
+  "audience": "urbanpulse-audit"
+}
+```
+
+| Audiencia | Quién la obtiene | Servicio que la acepta |
+|---|---|---|
+| `urbanpulse-audit` | `AUDITOR`, `ADMIN` | Auditoría (F5), `/api/audit/**` |
+| `urbanpulse-context` | Nunca un usuario: solo el monolito, como identidad técnica (`scope=context:read`) | Contexto externo (F4) |
+
+* **Errores:** audiencia vacía → `422` (validación); audiencia desconocida → `400`; rol sin permiso para esa audiencia → `403 FORBIDDEN`; sin sesión → `401`; monolito sin clave de firma configurada → `503 TOKEN_ISSUING_UNAVAILABLE`.
+* **Contenido:** `iss=urbanpulse-monolith`, `aud`, `sub` (UUID del usuario), `role`, `iat`, `exp` y `jti`. No incluye correo ni nombre.
+* **Uso en el frontend:** el token se guarda solo en memoria (nunca en `localStorage`), se pide otro cuando faltan menos de 30 s para que caduque y se borra al cerrar sesión. No hay token de refresco: si el microservicio responde `401`, se pide uno nuevo una vez.
 
 Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AUDITOR`. `AUDITOR` no tiene permisos de escritura en el monolito y consulta la auditoría en el microservicio de auditoría ([ADR-37](../adr/ADR-37-rol-auditor-autorizacion-microservicio.md)). El registro público siempre crea `CITIZEN`; solo `ADMIN` puede asignar otros roles ([ADR-12](../adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)).
 
@@ -45,6 +74,8 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Cerrar o cancelar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Consultar indicadores analíticos y métricas territoriales | `OPERATOR`, `ADMIN`, `ANALYST` |
 | Consultar la auditoría (`/api/audit/**`, microservicio de auditoría, #129) | `AUDITOR`, `ADMIN` |
+| Obtener un token de acceso para la auditoría (`POST /api/auth/tokens`) | `AUDITOR`, `ADMIN` |
+| Consultar el microservicio de contexto externo (F4) | Solo el monolito (identidad técnica, `scope=context:read`) |
 | Crear cuentas con roles municipales | `ADMIN` |
 | Consultar notificaciones | Sesión iniciada (cualquier rol) |
 | Crear y marcar notificaciones | `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` |
