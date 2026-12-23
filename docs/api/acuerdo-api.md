@@ -70,6 +70,7 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Registrar incidencias y subir evidencias | `CITIZEN`, `OPERATOR`, `ADMIN` |
 | Cambiar estado de una incidencia | `OPERATOR`, `ADMIN` |
 | Crear asignaciones | `OPERATOR`, `ADMIN` |
+| Listar los técnicos activos (`GET /api/technicians`) | `OPERATOR`, `ADMIN` |
 | Listar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Cerrar o cancelar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Consultar indicadores analíticos y métricas territoriales | `OPERATOR`, `ADMIN`, `ANALYST` |
@@ -100,6 +101,11 @@ Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&min
 Ejemplo de duplicados: `GET /api/incidents/duplicates?latitude=36.7185&longitude=-4.4205&category=CALZADA&radiusMeters=50`. El cálculo (prefiltrado por *bounding box* y distancia Haversine) se justifica en [ADR-11](../adr/ADR-11-deteccion-preventiva-incidencias-duplicadas.md).
 
 El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason` es obligatorio para `REJECTED`. Transiciones admitidas: `REPORTED → VALIDATED/REJECTED`, `VALIDATED → ASSIGNED/REJECTED`, `ASSIGNED → IN_PROGRESS/VALIDATED`, `IN_PROGRESS → RESOLVED`, `RESOLVED → CLOSED/REOPENED` y `REOPENED → ASSIGNED/IN_PROGRESS`.
+
+Dos transiciones dependen de las asignaciones (§7):
+
+* **A `ASSIGNED` solo se llega creando una asignación** (`POST /api/incidents/{id}/assignments`). Un `PATCH` con `{"status":"ASSIGNED"}` devuelve `422` (`INVALID_TRANSITION`) y no cambia nada.
+* **`ASSIGNED → VALIDATED` cancela la asignación activa** en la misma transacción, así que la incidencia puede asignarse de nuevo.
 
 ### Histórico de Open Data Málaga (`/api/opendata/incidents`)
 
@@ -137,8 +143,13 @@ La asignación es un subrecurso cuya existencia depende de la incidencia:
 | `POST /api/incidents/{id}/assignments` | Asigna una incidencia validada o reabierta a un departamento y opcionalmente equipo/técnico. Devuelve `201 Created`. |
 | `GET /api/incidents/{id}/assignments` | Lista paginada (§13.2) de las asignaciones, de la más reciente a la más antigua (`assignedAt`). Acepta `page` y `size`. |
 | `PATCH /api/incidents/{id}/assignments/{assignmentId}` | Cierra una asignación activa como `COMPLETED` o `CANCELLED`. |
+| `GET /api/technicians` | Lista paginada (§13.2) de los técnicos activos, por nombre, para elegir uno al asignar. Cada elemento tiene solo `id` y `name`. Acepta `page` y `size`. |
 
 Las notas de un `PATCH` se agregan a las notas existentes. Cerrar una asignación no resuelve automáticamente la incidencia.
+
+* **Técnico:** `technicianId` es opcional. Si se envía, debe ser el de un usuario activo con rol `TECHNICIAN`; si no, la respuesta es `400` (`BAD_REQUEST`), con el mismo mensaje en todos los casos, y no se crea la asignación.
+* **Nombre del técnico:** las respuestas incluyen `technicianName` (`null` si no hay técnico). Solo lo ven los roles que pueden listar asignaciones; el historial público de estados no nombra al técnico.
+* `GET /api/technicians` no cuelga de `/api/users/**` porque esa ruta es pública.
 
 ## 8. Evidencias (`/api/incidents/{id}/attachments`)
 
@@ -285,6 +296,7 @@ Formato común de las lecturas masivas ([ADR-20](../adr/ADR-20-formato-comun-pag
 | `GET /api/incidents` | `-createdAt` por defecto | `createdAt`, `title`, `status` o `category`, con `-` para descendente |
 | `GET /api/incidents/{id}/assignments` | Más reciente primero (`assignedAt`) | No (orden fijo) |
 | `GET /api/notifications/user/{userId}` | Más reciente primero (`createdAt`) | No (orden fijo) |
+| `GET /api/technicians` | Por nombre (`name`) | No (orden fijo) |
 
 * **Sin paginar, con límite propio:** `GET /api/incidents/map` y `GET /api/opendata/incidents` son capas de mapa (como mucho 5.000 puntos, `limit`); `GET /api/incidents/{id}/attachments` tiene como mucho 4 elementos; `GET /api/incidents/{id}/status-changes` sigue acotado por el ciclo de vida de la incidencia; los contadores y agregados (`unread-count`, `/api/analytics/summary`) no son listados.
 * Los listados nuevos de F3 (reportes) y F5 (auditoría) usan este mismo formato.
@@ -320,7 +332,8 @@ Ejemplo de asignación (`GET /api/incidents/{id}/assignments`):
   "incidentId": "b3f1c2a4-1e2d-4c5b-8a9f-0d1e2f3a4b5c",
   "department": "MOBILITY",
   "teamId": "c2e4a6b8-0d1f-4a3b-8c5d-7e9f1a2b3c4d",
-  "technicianId": null,
+  "technicianId": "e5b7c9d1-2f4a-4c6e-9b8d-1a3c5e7f9b0d",
+  "technicianName": "Laura Gómez Ruíz",
   "status": "ACTIVE",
   "notes": "Se envía equipo de señalización.",
   "assignedAt": "2026-10-02T12:00:00",

@@ -85,14 +85,14 @@ class StatusChangeActorTest {
                 .orElseThrow(AssertionError::new);
     }
 
-    private void transitionToAssigned(UUID incidentId, User actor) throws Exception {
+    private void transitionToRejected(UUID incidentId, User actor) throws Exception {
         mockMvc.perform(patch("/api/incidents/" + incidentId)
                         .with(user(actor.getEmail()).roles("OPERATOR"))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\": \"ASSIGNED\", \"reason\": \"Asignación directa\"}"))
+                        .content("{\"status\": \"REJECTED\", \"reason\": \"Fuera del ámbito municipal\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status", is("ASSIGNED")));
+                .andExpect(jsonPath("$.status", is("REJECTED")));
     }
 
     @Test
@@ -122,9 +122,9 @@ class StatusChangeActorTest {
         User operator = createOperator();
         UUID incidentId = createValidatedIncident();
 
-        transitionToAssigned(incidentId, operator);
+        transitionToRejected(incidentId, operator);
 
-        StatusChange change = findSingleChangeTo(incidentId, IncidentStatus.ASSIGNED);
+        StatusChange change = findSingleChangeTo(incidentId, IncidentStatus.REJECTED);
         assertThat(change.getPreviousStatus()).isEqualTo(IncidentStatus.VALIDATED);
         assertThat(change.getActorId()).isEqualTo(operator.getId());
     }
@@ -157,11 +157,11 @@ class StatusChangeActorTest {
         mockMvc.perform(patch("/api/incidents/" + incidentId)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\": \"ASSIGNED\"}"))
+                        .content("{\"status\": \"REJECTED\", \"reason\": \"Fuera del ámbito municipal\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status", is("ASSIGNED")));
+                .andExpect(jsonPath("$.status", is("REJECTED")));
 
-        StatusChange change = findSingleChangeTo(incidentId, IncidentStatus.ASSIGNED);
+        StatusChange change = findSingleChangeTo(incidentId, IncidentStatus.REJECTED);
         assertThat(change.getActorId()).isNull();
     }
 
@@ -169,15 +169,15 @@ class StatusChangeActorTest {
     void shouldNotExposeActorIdInPublicStatusChangeHistory() throws Exception {
         User operator = createOperator();
         UUID incidentId = createValidatedIncident();
-        transitionToAssigned(incidentId, operator);
+        transitionToRejected(incidentId, operator);
 
         // The actor is stored, so its absence in the response is a deliberate omission.
-        assertThat(findSingleChangeTo(incidentId, IncidentStatus.ASSIGNED).getActorId())
+        assertThat(findSingleChangeTo(incidentId, IncidentStatus.REJECTED).getActorId())
                 .isEqualTo(operator.getId());
 
         mockMvc.perform(get("/api/incidents/" + incidentId + "/status-changes"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].newStatus", is("ASSIGNED")))
+                .andExpect(jsonPath("$[0].newStatus", is("REJECTED")))
                 .andExpect(jsonPath("$[0].actorId").doesNotExist());
     }
 }

@@ -6,21 +6,29 @@ import com.urbanpulse.dto.UpdateAssignmentStatusRequest;
 import com.urbanpulse.entity.Assignment;
 import com.urbanpulse.entity.Incident;
 import com.urbanpulse.entity.StatusChange;
+import com.urbanpulse.entity.User;
 import com.urbanpulse.enums.AssignmentStatus;
 import com.urbanpulse.enums.IncidentStatus;
+import com.urbanpulse.enums.Role;
 import com.urbanpulse.exception.InvalidTransitionException;
 import com.urbanpulse.exception.ResourceNotFoundException;
 import com.urbanpulse.repository.AssignmentRepository;
 import com.urbanpulse.repository.IncidentRepository;
 import com.urbanpulse.pagination.PageParameters;
 import com.urbanpulse.repository.StatusChangeRepository;
+import com.urbanpulse.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class AssignmentService {
@@ -28,15 +36,18 @@ public class AssignmentService {
     private final AssignmentRepository assignmentRepository;
     private final IncidentRepository incidentRepository;
     private final StatusChangeRepository statusChangeRepository;
+    private final UserRepository userRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public AssignmentService(AssignmentRepository assignmentRepository,
                              IncidentRepository incidentRepository,
                              StatusChangeRepository statusChangeRepository,
+                             UserRepository userRepository,
                              CurrentUserProvider currentUserProvider) {
         this.assignmentRepository = assignmentRepository;
         this.incidentRepository = incidentRepository;
         this.statusChangeRepository = statusChangeRepository;
+        this.userRepository = userRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -57,6 +68,11 @@ public class AssignmentService {
         }
         if (assignmentRepository.existsByIncidentIdAndStatus(incidentId, AssignmentStatus.ACTIVE)) {
             throw new InvalidTransitionException("La incidencia ya tiene una asignación activa");
+        }
+        // Same answer for the three cases, so the error does not reveal which user ids exist.
+        if (request.getTechnicianId() != null && !userRepository.existsByIdAndRoleAndActiveTrue(
+                request.getTechnicianId(), Role.TECHNICIAN)) {
+            throw new IllegalArgumentException("El técnico indicado no existe o no está disponible");
         }
 
         Assignment assignment = new Assignment();
@@ -86,9 +102,13 @@ public class AssignmentService {
         if (!incidentRepository.existsById(incidentId)) {
             throw new ResourceNotFoundException("Incidencia no encontrada: " + incidentId);
         }
-        return assignmentRepository.findByIncidentId(incidentId,
-                        PageParameters.of(page, size, Sort.by(Sort.Direction.DESC, "assignedAt")))
-                .map(this::mapToResponse);
+        Page<Assignment> assignments = assignmentRepository.findByIncidentId(incidentId,
+                PageParameters.of(page, size, Sort.by(Sort.Direction.DESC, "assignedAt")));
+        Map<UUID, String> technicianNames = findTechnicianNames(assignments.stream()
+                .map(Assignment::getTechnicianId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
+        return assignments.map(assignment -> mapToResponse(assignment, technicianNames));
     }
 
     @Transactional
@@ -114,6 +134,20 @@ public class AssignmentService {
         return mapToResponse(assignmentRepository.save(assignment));
     }
 
+    /**
+     * Cancels the active assignment of an incident that goes back to VALIDATED (RF12), so it can be
+     * assigned again. Runs in the caller's transaction.
+     */
+    @Transactional
+    public void cancelActive(UUID incidentId) {
+        for (Assignment assignment : assignmentRepository.findByIncidentIdAndStatus(
+                incidentId, AssignmentStatus.ACTIVE)) {
+            assignment.setStatus(AssignmentStatus.CANCELLED);
+            assignment.setCompletedAt(LocalDateTime.now());
+            assignmentRepository.save(assignment);
+        }
+    }
+
     private void registerStatusChange(Incident incident, IncidentStatus newStatus, String reason) {
 
         IncidentStatus previous = incident.getStatus();
@@ -132,7 +166,22 @@ public class AssignmentService {
         statusChangeRepository.save(change);
     }
 
+    // One query per page instead of one per assignment.
+    private Map<UUID, String> findTechnicianNames(Set<UUID> technicianIds) {
+        if (technicianIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return userRepository.findAllById(technicianIds).stream()
+                .collect(Collectors.toMap(User::getId, User::getName));
+    }
+
     private AssignmentResponse mapToResponse(Assignment assignment) {
+        UUID technicianId = assignment.getTechnicianId();
+        return mapToResponse(assignment, findTechnicianNames(technicianId == null
+                ? Collections.emptySet() : Collections.singleton(technicianId)));
+    }
+
+    private AssignmentResponse mapToResponse(Assignment assignment, Map<UUID, String> technicianNames) {
 
         AssignmentResponse response = new AssignmentResponse();
 
@@ -141,6 +190,8 @@ public class AssignmentService {
         response.setDepartment(assignment.getDepartment());
         response.setTeamId(assignment.getTeamId());
         response.setTechnicianId(assignment.getTechnicianId());
+        response.setTechnicianName(assignment.getTechnicianId() == null
+                ? null : technicianNames.get(assignment.getTechnicianId()));
         response.setStatus(assignment.getStatus());
         response.setNotes(assignment.getNotes());
         response.setAssignedAt(assignment.getAssignedAt());
