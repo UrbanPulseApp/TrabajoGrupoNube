@@ -37,6 +37,8 @@ cp .env.example .env
 
 Revisa las variables de `.env` y ajusta sus valores si fuera necesario. El fichero `.env` **no debe versionarse** (está en `.gitignore`); solo se versiona `.env.example` con valores de ejemplo.
 
+`REPORT_GROUPING_RADIUS_METERS` es la distancia máxima, en metros, a la que un reporte se puede sumar a una incidencia existente (50 por defecto, [ADR-26](adr/ADR-26-criterio-modo-agrupacion-reportes.md)). Basta con cambiarlo en el backend: el formulario usa el mismo valor a través de la API.
+
 ### 2.3. Levantar la base de datos (PostgreSQL)
 
 El proyecto usa `docker-compose.yml` para PostgreSQL 16:

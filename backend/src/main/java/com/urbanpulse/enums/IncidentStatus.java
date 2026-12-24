@@ -11,6 +11,20 @@ public enum IncidentStatus {
     REOPENED,
     CLOSED;
 
+    // Still being handled: other people can join it with their reports (ADR-26).
+    public boolean isActive() {
+        switch (this) {
+            case REPORTED:
+            case VALIDATED:
+            case ASSIGNED:
+            case IN_PROGRESS:
+            case REOPENED:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     // Transiciones permitidas del ciclo de vida (RF12).
     public boolean canTransitionTo(IncidentStatus target) {
         if (target == null || target == this) {

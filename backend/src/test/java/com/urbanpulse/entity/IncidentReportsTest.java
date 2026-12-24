@@ -72,6 +72,65 @@ class IncidentReportsTest {
     }
 
     @Test
+    void shouldAddTheReportThatACitizenConfirmsAsTheSameProblem() {
+        Incident incident = newIncident();
+        incident.addOriginalReport(UUID.randomUUID());
+        UUID neighbourId = UUID.randomUUID();
+        LocalDateTime later = CREATED_AT.plusHours(3);
+
+        Report report = incident.addConfirmedReport(neighbourId, "Sigue ahí y ya ha pinchado una moto",
+                "STREET", 36.7202, -4.4215, later);
+
+        assertThat(report.getLinkType()).isEqualTo(ReportLinkType.CITIZEN_CONFIRMED);
+        assertThat(report.getReporterId()).isEqualTo(neighbourId);
+        assertThat(report.getDescription()).isEqualTo("Sigue ahí y ya ha pinchado una moto");
+        assertThat(report.getLatitude()).isEqualTo(36.7202);
+        assertThat(report.getLongitude()).isEqualTo(-4.4215);
+        assertThat(report.getCreatedAt()).isEqualTo(later);
+        assertThat(incident.getReports()).hasSize(2);
+        assertThat(incident.getReportCount()).isEqualTo(2);
+        assertThat(incident.getLastReportedAt()).isEqualTo(later);
+    }
+
+    @Test
+    void shouldNotMoveNorRewriteTheIncidentWhenAReportIsAdded() {
+        Incident incident = newIncident();
+        incident.addOriginalReport(null);
+
+        incident.addConfirmedReport(UUID.randomUUID(), "Otro texto", "STREET", 36.7202, -4.4215,
+                CREATED_AT.plusHours(3));
+
+        assertThat(incident.getDescription()).isEqualTo("Hay un bache en el carril bus");
+        assertThat(incident.getLatitude()).isEqualTo(36.7201);
+        assertThat(incident.getLongitude()).isEqualTo(-4.4214);
+        assertThat(incident.getCreatedAt()).isEqualTo(CREATED_AT);
+    }
+
+    @Test
+    void shouldCountDistinctPeopleInsteadOfReports() {
+        Incident incident = newIncident();
+        UUID reporterId = UUID.randomUUID();
+        incident.addOriginalReport(reporterId);
+        LocalDateTime later = CREATED_AT.plusDays(1);
+
+        incident.addConfirmedReport(reporterId, "Vuelvo a avisar", "STREET", 36.7201, -4.4214, later);
+
+        assertThat(incident.getReports()).hasSize(2);
+        assertThat(incident.getReportCount()).isEqualTo(1);
+        assertThat(incident.getLastReportedAt()).isEqualTo(later);
+    }
+
+    @Test
+    void shouldCountEachReportWithoutAuthorAsADifferentPerson() {
+        Incident incident = newIncident();
+        incident.addOriginalReport(null);
+
+        incident.addConfirmedReport(null, "Aviso sin autor", "STREET", 36.7201, -4.4214, CREATED_AT.plusDays(1));
+
+        assertThat(incident.getReportCount()).isEqualTo(2);
+    }
+
+    @Test
     void shouldNotAllowAddingReportsOutsideTheIncident() {
         Incident incident = newIncident();
         Report report = incident.addOriginalReport(null);

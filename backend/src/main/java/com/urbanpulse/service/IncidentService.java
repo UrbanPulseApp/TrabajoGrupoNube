@@ -43,14 +43,12 @@ import java.util.stream.Collectors;
 @Service
 public class IncidentService {
 
-    private static final List<IncidentStatus> ACTIVE_STATUSES = Arrays.asList(
-            IncidentStatus.REPORTED,
-            IncidentStatus.VALIDATED,
-            IncidentStatus.ASSIGNED,
-            IncidentStatus.IN_PROGRESS
-    );
+    private static final List<IncidentStatus> ACTIVE_STATUSES = Arrays.stream(IncidentStatus.values())
+            .filter(IncidentStatus::isActive)
+            .collect(Collectors.toList());
 
     private final IncidentRepository incidentRepository;
+    private final ReportGroupingCriterion groupingCriterion;
     private final StatusChangeRepository statusChangeRepository;
     private final ExternalContextService externalContextService;
     private final UrbanContextRepository urbanContextRepository;
@@ -60,6 +58,7 @@ public class IncidentService {
     private final AssignmentService assignmentService;
 
     public IncidentService(IncidentRepository incidentRepository,
+                           ReportGroupingCriterion groupingCriterion,
                            StatusChangeRepository statusChangeRepository,
                            ExternalContextService externalContextService,
                            UrbanContextRepository urbanContextRepository,
@@ -68,6 +67,7 @@ public class IncidentService {
                            CurrentUserProvider currentUserProvider,
                            AssignmentService assignmentService) {
         this.incidentRepository = incidentRepository;
+        this.groupingCriterion = groupingCriterion;
         this.statusChangeRepository = statusChangeRepository;
         this.externalContextService = externalContextService;
         this.urbanContextRepository = urbanContextRepository;
@@ -79,6 +79,14 @@ public class IncidentService {
 
     @Transactional
     public IncidentResponse create(CreateIncidentRequest request) {
+        return mapToResponse(registerWithOriginalReport(request));
+    }
+
+    /**
+     * Registers a new incident together with the report that originates it (ADR-25). Shared by
+     * POST /api/reports and by the deprecated POST /api/incidents; it runs in the caller's transaction.
+     */
+    Incident registerWithOriginalReport(CreateIncidentRequest request) {
 
         Incident incident = new Incident();
 
@@ -111,7 +119,7 @@ public class IncidentService {
         // RF21, RF22, RF23, RF26: Captura de contexto urbano con degradación controlada
         enrichWithUrbanContext(savedIncident);
 
-        return mapToResponse(savedIncident);
+        return savedIncident;
     }
 
     public IncidentResponse getById(UUID id) {
@@ -231,7 +239,8 @@ public class IncidentService {
         if (latitude == null || longitude == null) {
             throw new IllegalArgumentException("Las coordenadas latitude y longitude son obligatorias");
         }
-        double radius = (radiusMeters != null && radiusMeters > 0) ? radiusMeters : 50.0;
+        double radius = (radiusMeters != null && radiusMeters > 0) ? radiusMeters
+                : groupingCriterion.getRadiusMeters();
 
         // Bounding box aproximado para reducir el conjunto a evaluar
         double latDelta = (radius / 111000.0) * 1.5;

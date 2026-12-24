@@ -25,6 +25,11 @@ public class Attachment {
     @JoinColumn(name = "incident_id", nullable = false)
     private Incident incident;
 
+    // Report it came with, so that it can move with it (ADR-25). Null when it was added to the
+    // incident without a report.
+    @Column(name = "report_id")
+    private UUID reportId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "uploader_id")
     private User uploader;
@@ -85,6 +90,14 @@ public class Attachment {
 
     public void setIncident(Incident incident) {
         this.incident = incident;
+    }
+
+    public UUID getReportId() {
+        return reportId;
+    }
+
+    public void setReportId(UUID reportId) {
+        this.reportId = reportId;
     }
 
     public User getUploader() {
