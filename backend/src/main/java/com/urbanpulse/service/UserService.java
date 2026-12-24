@@ -2,12 +2,16 @@ package com.urbanpulse.service;
 
 import com.urbanpulse.dto.CreateManagedUserRequest;
 import com.urbanpulse.dto.RegisterUserRequest;
+import com.urbanpulse.dto.TechnicianResponse;
 import com.urbanpulse.dto.UserResponse;
 import com.urbanpulse.entity.User;
 import com.urbanpulse.enums.Role;
 import com.urbanpulse.exception.EmailAlreadyExistsException;
 import com.urbanpulse.exception.ResourceNotFoundException;
+import com.urbanpulse.pagination.PageParameters;
 import com.urbanpulse.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -62,6 +66,13 @@ public class UserService implements UserDetailsService {
         return userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .map(this::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TechnicianResponse> findActiveTechnicians(int page, int size) {
+        return userRepository.findByRoleAndActiveTrue(Role.TECHNICIAN,
+                        PageParameters.of(page, size, Sort.by("name")))
+                .map(user -> new TechnicianResponse(user.getId(), user.getName()));
     }
 
     @Override

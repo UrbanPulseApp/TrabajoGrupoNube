@@ -12,6 +12,7 @@ public class AssignmentResponse {
     private String department;
     private UUID teamId;
     private UUID technicianId;
+    private String technicianName;
     private AssignmentStatus status;
     private String notes;
     private LocalDateTime assignedAt;
@@ -58,6 +59,14 @@ public class AssignmentResponse {
 
     public void setTechnicianId(UUID technicianId) {
         this.technicianId = technicianId;
+    }
+
+    public String getTechnicianName() {
+        return technicianName;
+    }
+
+    public void setTechnicianName(String technicianName) {
+        this.technicianName = technicianName;
     }
 
     public AssignmentStatus getStatus() {

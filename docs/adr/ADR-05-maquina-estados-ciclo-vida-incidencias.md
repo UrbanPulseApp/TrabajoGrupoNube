@@ -53,3 +53,4 @@
 - **Notas (Notes):** 
   Discutido y validado de acuerdo con la especificación del modelo de dominio de la Universidad de Málaga.
   Ampliada por ADR-27 (Issue #101): se añade el estado terminal `MERGED`; la lista de estados del Asunto se conserva como registro histórico.
+  Precisada por la Issue #139: `ASSIGNED` solo se alcanza al crear una asignación, no con un cambio de estado directo, y volver de `ASSIGNED` a `VALIDATED` cancela la asignación activa en la misma transacción. Las transiciones permitidas no cambian.
