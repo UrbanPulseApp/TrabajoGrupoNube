@@ -20,6 +20,8 @@ PostgreSQL **no** hace falta instalarlo en el equipo: se ejecuta mediante Docker
 
 ## 2. Preparación del entorno local
 
+Los apartados 2.3 a 2.5 encienden la aplicación **para programar**: base de datos en Docker, y backend y frontend en tu equipo. Si solo quieres **mostrarla o probarla entera**, haz los apartados 2.1 y 2.2 y ejecuta `docker compose --profile app up -d --build`: queda en `http://localhost:8000` (ver [2.6](#26-arquitectura-completa-con-docker-compose-iteración-2)).
+
 ### 2.1. Clonar el repositorio
 
 ```bash
@@ -44,7 +46,7 @@ Revisa las variables de `.env` y ajusta sus valores si fuera necesario. El fiche
 El proyecto usa `docker-compose.yml` para PostgreSQL 16:
 
 ```bash
-docker compose up -d
+docker compose up -d postgres
 ```
 
 Comprobar el estado de los contenedores:
@@ -70,7 +72,7 @@ mvn spring-boot:run
 
 El servidor quedará disponible en `http://localhost:8080`.
 
-**Administrador inicial:** para crear el primer administrador, configura `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` en las variables de entorno de la configuración de ejecución (p. ej. IntelliJ) antes de iniciar Spring. La contraseña debe tener **al menos 12 caracteres**. Si ambas variables están vacías, no se crea una cuenta administrativa; **no hay credenciales por defecto**.
+**Administrador inicial:** para crear el primer administrador, configura `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` en las variables de entorno de la configuración de ejecución (p. ej. IntelliJ) antes de iniciar Spring. La contraseña debe tener **al menos 12 caracteres**. Si ambas variables están vacías, no se crea esa cuenta. Con la tabla de usuarios vacía, el backend carga además las cuentas de prueba de `backend/src/main/resources/data/initial-data.json`, una por rol, solo para desarrollo.
 
 Para probar la subida de imágenes, copia `.env.example` como `.env` en la raíz del repositorio y rellena `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. Spring Boot importa ese archivo local al iniciar, tanto si el directorio de trabajo es la raíz como si es `backend/`; también puedes definir las variables directamente en la configuración de ejecución de IntelliJ. Sin esas credenciales el backend arranca, pero la carga de imágenes devuelve 503; las subidas PDF y la lectura de adjuntos locales siguen disponibles. No guardes el API secret en Git ni en el frontend.
 

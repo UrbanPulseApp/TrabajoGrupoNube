@@ -180,9 +180,15 @@
 
 ## 6. Ejecución y Verificación en Desarrollo Local
 
+**Para mostrar o probar la aplicación entera** (todo en Docker, en `http://localhost:8000`):
+
+        docker compose --profile app up -d --build
+
+**Para programar y hacer pruebas:**
+
 1. **Levantar PostgreSQL 16 con Docker Compose:**
 
-        docker compose up -d
+        docker compose up -d postgres
 
 2. **Arrancar el Backend (Spring Boot en `http://localhost:8080`, Swagger UI en `/swagger-ui.html`):**
 
