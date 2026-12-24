@@ -81,7 +81,7 @@ class AuditorAuthorizationTest {
     @Test
     void shouldReturnForbiddenWhenAuditorTransitionsIncident() throws Exception {
         UUID incidentId = createValidatedIncident();
-        String json = "{\"status\": \"ASSIGNED\", \"reason\": \"Auditor should not change status\"}";
+        String json = "{\"status\": \"REJECTED\", \"reason\": \"Auditor should not change status\"}";
 
         mockMvc.perform(patch("/api/incidents/" + incidentId)
                         .with(csrf())

@@ -130,6 +130,24 @@ export async function getIncidentAssignments(incidentId, { page = 0, size = 20 }
     return response.json();
 }
 
+// Active technicians by name (only OPERATOR and ADMIN). The common page holds 100 at most, so any
+// further page is read too: the selector must offer all of them.
+export async function getActiveTechnicians(signal) {
+    const technicians = [];
+    let page = 0;
+    let last = false;
+    while (!last) {
+        const params = new URLSearchParams({ page, size: 100 });
+        const response = await apiFetch(`/api/technicians?${params.toString()}`, { signal });
+        if (!response.ok) throw await responseError(response, "No se pudieron cargar los técnicos");
+        const data = await response.json();
+        technicians.push(...data.content);
+        last = data.last;
+        page += 1;
+    }
+    return technicians;
+}
+
 export async function createIncidentAssignment(incidentId, assignment) {
     const response = await apiFetch(`${API_URL}/${incidentId}/assignments`, {
         method: "POST",
