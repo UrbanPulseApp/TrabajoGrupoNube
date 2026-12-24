@@ -63,7 +63,7 @@ La **iteración 2** está en implementación: panel para operadores y técnicos,
 | **Open Data Málaga (GECOR)** | Histórico anual de incidencias resueltas con coordenadas EPSG:4326; se consulta desde el backend y se muestra separado del flujo operativo de UrbanPulse. |
 | **PostgreSQL 16** | Base de datos relacional: persistencia de usuarios, incidencias, asignaciones y adjuntos. |
 | **Cloudinary Java SDK** | Almacenamiento y entrega de imágenes; el backend aplica límites antes de subir y solo sus metadatos se guardan en PostgreSQL. |
-| **Docker & Docker Compose** | Levanta la infraestructura (PostgreSQL) de forma reproducible en cualquier entorno. |
+| **Docker & Docker Compose** | Levanta PostgreSQL o, con el perfil `app`, toda la aplicación de forma reproducible en cualquier entorno. |
 | **GitHub Actions** | Integración continua (CI): compila y ejecuta las pruebas en cada Pull Request. |
 
 ---
@@ -98,32 +98,70 @@ El desarrollo sigue las recomendaciones de **Twelve-Factor App** y las guías de
 
 ---
 
-## Puesta en marcha (resumen)
+## Puesta en marcha
 
-Requisitos: Java 11, Maven 3.8+, Node.js 18+, Docker y Git.
+Hay dos formas de encender la aplicación, según para qué la quieras:
+
+| Quiero… | Qué se ejecuta | Abrir |
+|---|---|---|
+| **[Mostrarla o probarla entera](#mostrar-la-aplicación-todo-en-docker)** | Todo en Docker, con un solo comando | http://localhost:8000 |
+| **[Programar y hacer pruebas](#programar-y-hacer-pruebas)** | Solo la base de datos en Docker; backend y frontend en tu equipo | http://localhost:5173 |
+
+**Antes de empezar (una sola vez):** con Git y Docker instalados, y Docker en marcha:
 
 ```bash
-# 1. Clonar el repositorio
 git clone https://github.com/UrbanPulseApp/TrabajoGrupoNube.git
 cd TrabajoGrupoNube
-
-# 2. Configurar variables de entorno
 cp .env.example .env
+```
 
-# 3. Iniciar PostgreSQL
+### Mostrar la aplicación (todo en Docker)
+
+Desde la raíz del proyecto:
+
+```bash
+docker compose --profile app up -d --build
+```
+
+Abre http://localhost:8000. La primera vez tarda más, porque descarga las dependencias.
+
+Para apagarla sin perder los datos:
+
+```bash
+docker compose --profile app down
+```
+
+Tras cambiar código o actualizar `main`, repite el primer comando: `--build` reconstruye la aplicación.
+
+### Programar y hacer pruebas
+
+Necesitas además Java 11, Maven 3.8+ y Node.js 18+. Abre una terminal en la raíz del proyecto para cada parte:
+
+```bash
+# 1. Base de datos
 docker compose up -d postgres
 
-# 4. Ejecutar el backend (http://localhost:8080)
+# 2. Backend (http://localhost:8080). También puedes ejecutar UrbanPulseApplication desde el IDE.
 cd backend
 mvn spring-boot:run
 
-# 5. Ejecutar el frontend (http://localhost:5173/login)
-cd ../frontend
+# 3. Frontend (http://localhost:5173), en otra terminal
+cd frontend
 npm install
 npm run dev
 ```
 
-La configuración detallada de variables de entorno, la creación del administrador inicial, las pruebas y el despliegue están en [docs/development.md](docs/development.md) y [docs/deployment.md](docs/deployment.md).
+Los cambios del frontend se ven al guardar; los del backend, al reiniciarlo. Para apagarlo todo, pulsa `Ctrl+C` en el backend y el frontend, y ejecuta `docker compose down`.
+
+Con la base de datos encendida, los tests del backend se ejecutan con `mvn test` desde `backend/`.
+
+### Ten en cuenta
+
+- **Los dos modos usan la misma base de datos.** Apaga uno antes de encender el otro.
+- **No añadas `-v` a `docker compose down`**: borra los datos.
+- **Cuentas de prueba:** si la base de datos está vacía, el backend carga los usuarios e incidencias de [`initial-data.json`](backend/src/main/resources/data/initial-data.json), con una cuenta por rol.
+
+La configuración, el resto de perfiles de Docker y la solución de problemas están en la [Guía de Desarrollo](docs/development.md); las imágenes, en la [Guía de Despliegue](docs/deployment.md).
 
 ---
 

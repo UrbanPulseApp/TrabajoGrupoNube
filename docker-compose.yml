@@ -12,6 +12,9 @@
 #   docker compose --profile app up -d --build
 #   docker compose --profile full up -d --build
 #
+# With COMPOSE_PROFILES=app in the root .env, `docker compose up -d --build` starts the database,
+# the backend and the frontend without passing --profile.
+#
 # Configuration comes from the root .env (see .env.example); the defaults below are only for
 # local development. Containers talk to each other by Compose service name (backend, audit-db,
 # rabbitmq...), never by localhost. See docs/development.md §2.6 and docs/deployment.md.
@@ -56,6 +59,8 @@ services:
       URBANPULSE_ADMIN_EMAIL: ${URBANPULSE_ADMIN_EMAIL:-}
       URBANPULSE_ADMIN_PASSWORD: ${URBANPULSE_ADMIN_PASSWORD:-}
       REPORT_GROUPING_RADIUS_METERS: ${REPORT_GROUPING_RADIUS_METERS:-50}
+      # Signs the access tokens of the microservices (ADR-17). Empty: POST /api/auth/tokens -> 503.
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
       # Ready for the F4 client (#127) and the outbox publisher (#115).
       CONTEXT_SERVICE_URL: http://context-service:8083
       RABBIT_HOST: rabbitmq

@@ -2,7 +2,7 @@
 
 `docker-compose.yml` levanta por defecto solo PostgreSQL. Con perfiles levanta también el monolito, el proxy de entrada, los microservicios de la iteración 2, sus bases de datos y el broker (ver [development.md §2.6](development.md#26-arquitectura-completa-con-docker-compose-iteración-2)).
 
-La preparación del entorno local está documentada en [development.md](development.md).
+Para encender la aplicación entera con Docker basta con `docker compose --profile app up -d --build` y abrir `http://localhost:8000` (ver la [puesta en marcha](../README.md#puesta-en-marcha)). La preparación del entorno para programar está en [development.md](development.md).
 
 ## Empaquetado
 
