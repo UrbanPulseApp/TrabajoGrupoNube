@@ -25,6 +25,8 @@ La API entrega JSON, utiliza DTOs y responde con el formato común `ApiError`. L
 |---|---|---|
 | `GET /api/auth/csrf` | Público | Obtiene el token que debe enviarse como `X-XSRF-TOKEN` en operaciones de escritura. |
 | `POST /api/auth/login` | Público (sin CSRF) | Inicia sesión con correo y contraseña y devuelve el perfil sin contraseña. |
+| `GET /api/auth/demo-accounts` | Público, solo con el acceso rápido activado | Roles disponibles en el acceso rápido (ver más abajo). |
+| `POST /api/auth/demo-login` | Público + CSRF, solo con el acceso rápido activado | Inicia sesión con la cuenta de prueba de un rol y devuelve el perfil sin contraseña. |
 | `GET /api/auth/me` | Sesión iniciada | Devuelve el perfil de la sesión actual. |
 | `POST /api/auth/logout` | Sesión iniciada (sin CSRF) | Cierra la sesión, invalida la sesión y borra las cookies `JSESSIONID` y `XSRF-TOKEN`. Devuelve `204`. |
 | `POST /api/users` | Público + CSRF | Registra una cuenta ciudadana con identificador `UUID`. El cliente no puede elegir su rol. |
@@ -32,6 +34,25 @@ La API entrega JSON, utiliza DTOs y responde con el formato común `ApiError`. L
 | `POST /api/auth/tokens` | Sesión iniciada + CSRF | Emite un token de acceso de 5 minutos para un microservicio (ver más abajo). |
 
 Las contraseñas se guardan con **BCrypt**. La cookie de sesión es **`HttpOnly`**; la cookie `XSRF-TOKEN` permite al frontend adjuntar el token CSRF. El primer administrador se crea al iniciar el backend cuando están definidas `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD`. No se usan credenciales predeterminadas.
+
+### Acceso rápido por rol (solo desarrollo o demostraciones)
+
+Permite entrar con una cuenta de prueba de cada rol sin escribir credenciales ([ADR-12](../adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md), [#148](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/148)). Está **desactivado por defecto** y se activa con `URBANPULSE_DEMO_LOGIN_ENABLED=true`. **No lo actives en un despliegue accesible desde fuera**: permite entrar como `ADMIN` sin contraseña.
+
+```
+GET /api/auth/demo-accounts
+
+HTTP/1.1 200 OK
+[ { "role": "CITIZEN" }, { "role": "OPERATOR" }, { "role": "TECHNICIAN" }, { "role": "ADMIN" }, { "role": "ANALYST" }, { "role": "AUDITOR" } ]
+
+POST /api/auth/demo-login
+{ "role": "AUDITOR" }
+```
+
+* `POST /api/auth/demo-login` abre la misma sesión que `POST /api/auth/login` y devuelve el mismo `UserResponse`.
+* La cuenta de cada rol es la primera cuenta activa de ese rol en `initial-data.json`. Solo se ofrece si en la base de datos sigue activa y con ese rol.
+* **Errores:** rol no válido → `400`; sin rol → `422` (validación); rol sin cuenta disponible → `404`; sin token CSRF → `403`.
+* **Desactivado:** los dos endpoints no existen y responden `404` (el `POST` sin token CSRF responde `403`, como cualquier otra escritura).
 
 ### Tokens de acceso para los microservicios
 

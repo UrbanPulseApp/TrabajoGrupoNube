@@ -77,6 +77,8 @@ Para probar la subida de imágenes, copia `.env.example` como `.env` en la raíz
 * Las cuentas ciudadanas se registran desde `/login`.
 * El administrador crea cuentas de operador, técnico y analista mediante `POST /api/admin/users`.
 
+**Acceso rápido por rol:** para probar la aplicación con cualquier rol sin escribir credenciales, pon `URBANPULSE_DEMO_LOGIN_ENABLED=true` en tu `.env` y reinicia el backend. En `/login` aparece el apartado **Acceso de prueba**, con un desplegable de roles. Usa la primera cuenta de cada rol de `backend/src/main/resources/data/initial-data.json`. Si tu base de datos es anterior a alguna de esas cuentas, el backend la crea al arrancar con una contraseña aleatoria, así que en ella solo se entra por el acceso rápido. Está desactivado por defecto y es solo para desarrollo o demostraciones ([ADR-12](adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)).
+
 ### 2.5. Ejecutar el frontend (React + Vite)
 
 ```bash

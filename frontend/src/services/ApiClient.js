@@ -11,6 +11,11 @@ export async function getCsrfToken() {
   return csrfToken;
 }
 
+// Logging out deletes the XSRF-TOKEN cookie, so the token kept here is no longer valid.
+export function clearCsrfToken() {
+  csrfToken = null;
+}
+
 export async function apiFetch(url, options = {}) {
   const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers || {});

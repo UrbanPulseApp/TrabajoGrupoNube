@@ -29,6 +29,13 @@
       "active": true
     },
     {
+      "name": "Antonio Morales Vega",
+      "email": "antonio.morales@tecnicos.urbanpulse.es",
+      "password": "contrasenasegura123",
+      "role": "TECHNICIAN",
+      "active": true
+    },
+    {
       "name": "Administrador General",
       "email": "admin@urbanpulse.es",
       "password": "contrasenasegura123",
@@ -40,6 +47,13 @@
       "email": "auditor@urbanpulse.es",
       "password": "contrasenasegura123",
       "role": "AUDITOR",
+      "active": true
+    },
+    {
+      "name": "Cuenta de Analítica",
+      "email": "analista@urbanpulse.es",
+      "password": "contrasenasegura123",
+      "role": "ANALYST",
       "active": true
     }
   ],
