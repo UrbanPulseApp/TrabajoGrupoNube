@@ -11,6 +11,12 @@
 .password-wrap .input { padding-right: 44px; }
 .password-wrap .btn { position: absolute; right: 4px; top: 50%; translate: 0 -50%; }
 .auth-switch { color: var(--ink-2); text-align: center; }
+.demo-login { display: grid; gap: 12px; margin-top: 10px; }
+.demo-login h3 { display: flex; align-items: center; gap: 12px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.demo-login h3::before, .demo-login h3::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.demo-login-row { display: flex; gap: 10px; }
+.demo-login-row .select { flex: 1; min-width: 0; }
+.demo-login-row .btn { min-height: 42px; }
 .avatar-lg { width: 64px; height: 64px; font-size: 1.6rem; justify-self: center; }
 .auth-card:has(.avatar-lg) { text-align: center; }
 .auth-account-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 10px; }
