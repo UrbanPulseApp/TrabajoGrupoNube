@@ -14,6 +14,7 @@ La API entrega JSON, utiliza DTOs y responde con el formato común `ApiError`. L
 
 * Todas las rutas cuelgan del prefijo **`/api`** (p. ej. `/api/incidents`).
 * Representan recursos mediante sustantivos en plural; la operación la indica el método HTTP.
+* Las rutas no terminan en `/`: `/api/incidents/` no equivale a `/api/incidents` y responde como una ruta inexistente. Las reglas de permisos se definen sobre la ruta exacta.
 * Un cambio compatible (añadir un campo opcional o un endpoint nuevo) no rompe a los clientes existentes y no requiere revisar el contrato.
 * Un cambio incompatible (renombrar o eliminar campos, cambiar tipos o reglas de validación) obliga a revisar y actualizar este contrato.
 
