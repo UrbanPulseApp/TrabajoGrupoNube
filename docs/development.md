@@ -118,6 +118,8 @@ docker compose --profile full logs -f backend   # logs de un servicio
 docker compose --profile full down              # parar (conserva los datos)
 ```
 
+**Toda la aplicación con un solo comando:** añade `COMPOSE_PROFILES=app` a tu `.env` y `docker compose up -d --build` levantará la base de datos, el backend y el frontend en `http://localhost:8000`, sin escribir `--profile`. Para levantar solo PostgreSQL con esa línea activa, usa `docker compose up -d postgres`.
+
 Se pueden combinar perfiles (`--profile app --profile audit`). `--build` vuelve a construir las imágenes con tu código actual; sin él se usa la última imagen construida.
 
 **Puertos en tu equipo:**

@@ -123,6 +123,13 @@ npm install
 npm run dev
 ```
 
+Para levantar la base de datos, el backend y el frontend a la vez solo hace falta Docker. Tras los pasos 1 y 2:
+
+```bash
+docker compose --profile app up -d --build   # http://localhost:8000
+docker compose --profile app down            # parar (conserva los datos)
+```
+
 La configuración detallada de variables de entorno, la creación del administrador inicial, las pruebas y el despliegue están en [docs/development.md](docs/development.md) y [docs/deployment.md](docs/deployment.md).
 
 ---
