@@ -34,7 +34,7 @@ El backend sigue una separación clara por responsabilidades:
 - **`controller`** — exponen los endpoints REST y delegan en los servicios.
 - **`service`** — contienen la lógica de negocio y orquestan las operaciones.
 - **`repository`** — acceden a la base de datos mediante Spring Data JPA.
-- **`entity`** — entidades de persistencia del dominio (`Incident`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
+- **`entity`** — entidades de persistencia del dominio (`Incident`, `Report`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
 - **`dto`** — objetos de transferencia que desacoplan la API de las entidades.
 - **`exception`** — manejo centralizado de errores mediante `@RestControllerAdvice` y el DTO `ApiError`.
 - **`external`** — integraciones con fuentes externas mediante el patrón Adapter.
@@ -51,7 +51,7 @@ Siguen una **degradación controlada**: si una fuente externa falla o no está d
 
 ## Arquitectura de la iteración 2
 
-El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, solo está implementado el almacenamiento de imágenes en Cloudinary; el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
+El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, están implementados el almacenamiento de imágenes en Cloudinary, la emisión de tokens del monolito y la entidad `Report`; el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 
 | Elemento | Responsabilidad | Datos propios | Decisiones |
 |-|-|-|-|

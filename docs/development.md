@@ -166,7 +166,7 @@ El esquema **no lo genera Hibernate**: lo definen migraciones SQL versionadas qu
 
 **Crear una migración:**
 
-1. Crea un fichero en `backend/src/main/resources/db/migration` con el siguiente número libre: `V<n>__descripcion_en_snake_case.sql` (dos guiones bajos). Por ejemplo, `V2__create_outbox_events.sql`.
+1. Crea un fichero en `backend/src/main/resources/db/migration` con el siguiente número libre: `V<n>__descripcion_en_snake_case.sql` (dos guiones bajos). Por ejemplo, `V2__create_reports.sql`.
 2. Escribe SQL plano de PostgreSQL (`CREATE TABLE`, `ALTER TABLE`, `CREATE INDEX`, `INSERT ... SELECT` para migrar datos). No uses sintaxis propia de Flyway ni migraciones en Java.
 3. Ajusta la entidad JPA para que coincida exactamente (nombres, tipos y nulabilidad).
 4. Ejecuta `mvn test`: los tests aplican todas las migraciones en `urbanpulse_test` y validan las entidades.
@@ -242,6 +242,7 @@ BEGIN;
 CREATE TEMP TABLE doomed AS SELECT id FROM incidents WHERE created_at = '<instante>';
 DELETE FROM notifications         WHERE incident_id IN (SELECT id FROM doomed);
 DELETE FROM attachments           WHERE incident_id IN (SELECT id FROM doomed);
+DELETE FROM reports               WHERE incident_id IN (SELECT id FROM doomed);
 DELETE FROM status_changes        WHERE incident_id IN (SELECT id FROM doomed);
 DELETE FROM assignments           WHERE incident_id IN (SELECT id FROM doomed);
 DELETE FROM external_observations WHERE urban_context_id IN (SELECT id FROM doomed);

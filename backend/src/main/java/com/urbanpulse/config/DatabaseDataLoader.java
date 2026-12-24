@@ -96,6 +96,7 @@ public class DatabaseDataLoader implements CommandLineRunner {
                     incident.setLatitude(incDTO.getLatitude());
                     incident.setLongitude(incDTO.getLongitude());
                     incident.setCreatedAt(LocalDateTime.now());
+                    incident.addOriginalReport(null);
                     incidentRepository.save(incident);
                 }
                 log.info("Cargadas {} incidencias iniciales en la zona de Málaga.", data.getIncidents().size());

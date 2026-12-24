@@ -73,7 +73,7 @@
   - **RA2:** Trazabilidad entre servicios por el UUID de la incidencia.
 
 - **Artefactos relacionados (Related artifacts):** 
-  Previstos para la implementación; ninguno está implementado todavía:
+  Previstos para la implementación; en las Notas se indica lo que ya está implementado:
   - Entidad `Report` y tablas `reports` y `report_incident_links`; campos nuevos de `Incident` y `Attachment`.
   - Endpoints `POST /api/reports`, `GET /api/incidents/{id}/reports`, `GET /api/users/me/reports` y `GET /api/reports/{id}`; `POST /api/incidents` marcado como obsoleto.
   - DTOs `CreateReportRequest`, `ReportResponse` y `ReportLinkResponse`.
@@ -90,3 +90,10 @@
   Registrado en la Issue #101. Decisión de origen: [D-F3-01](../design-docs/documento-diseno.md#d-f3-01-modelo-de-reporte-ciudadano-frente-a-incidencia-normalizada), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)). Incluye la trazabilidad de [D-F3-04](../design-docs/documento-diseno.md#d-f3-04-trazabilidad-notificaciones-y-eventos-de-auditoría) (historial de vínculos y consultas) y la migración de [D-F3-05](../design-docs/documento-diseno.md#d-f3-05-migración-de-las-incidencias-existentes), que no requieren ADR propio. Las notificaciones y los eventos de D-F3-04 están en ADR-27.
   Prioridad (Q-3, [sección 11.1](../design-docs/documento-diseno.md#111-problemas-resueltos)): no se añade campo de prioridad, así que el número de reportes no influye en ninguna prioridad; el panel filtra por número de reportes y antigüedad (ADR-23).
   Cuestión abierta de la sección 6.4 que afecta a este ADR: si el ciudadano debe ver cuántas personas más han reportado su misma incidencia. La decisión muestra solo el número.
+
+- **Nota de implementación (Issue #116):**
+  - **Modelo:** `Report` se crea solo desde `Incident` (`addOriginalReport`) y no tiene *setters*, así que su texto, categoría, ubicación, autor y fecha no cambian. `reporterId` no es clave foránea porque el usuario es otro agregado; `incident_id` sí lo es, porque está dentro del mismo.
+  - **Migración:** `V2__create_reports.sql` crea la tabla `reports`, añade `report_count` y `last_reported_at` a `incidents` y da a cada incidencia existente su reporte `ORIGINAL` sin autor. Se puede ejecutar varias veces sin duplicar reportes.
+  - **Invariante:** `POST /api/incidents` y la carga inicial crean ya la incidencia con su reporte. `initial-data.json` no cambia: sus incidencias se cargan con un reporte sin autor. El sembrado de k6 (`seed-volume.sql`) también crea los reportes.
+  - **Máquina de estados:** `ia-contexto.md`, `acuerdo-api.md` e `IncidentStatus.canTransitionTo` ya coincidían; `MERGED` se añade con la fusión (#118).
+  - **Pendiente en otras issues:** `POST /api/reports` (#117); `mergedIntoIncidentId`, `version` y `MERGED` (#118); `report_incident_links` y las consultas de reportes (#119).
