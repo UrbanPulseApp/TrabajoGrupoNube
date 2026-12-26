@@ -48,5 +48,8 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);
         registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
+        // Every cached context shares this broker, so listeners stay stopped and never steal messages
+        // from other tests. Tests that need them start them with RabbitListenerEndpointRegistry.
+        registry.add("spring.rabbitmq.listener.simple.auto-startup", () -> false);
     }
 }
