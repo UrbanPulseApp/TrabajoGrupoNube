@@ -68,6 +68,14 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void illegalArgumentReturns400WithItsMessage() throws Exception {
+        mockMvc.perform(get("/test/illegal-argument"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.detail").value("size is out of range"));
+    }
+
+    @Test
     void missingParameterReturns400() throws Exception {
         mockMvc.perform(get("/test/search"))
                 .andExpect(status().isBadRequest())
@@ -193,6 +201,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/search")
         String search(@RequestParam int page) {
             return "page " + page;
+        }
+
+        @GetMapping("/illegal-argument")
+        String illegalArgument() {
+            throw new IllegalArgumentException("size is out of range");
         }
 
         @GetMapping("/boom")

@@ -62,10 +62,16 @@ public class GlobalExceptionHandler {
         return validationError(fieldErrors, request);
     }
 
-    @ExceptionHandler({MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class})
+    // IllegalArgumentException is thrown by our own checks (PageParameters, AuditEventFilter), so its
+    // message is written for the client. Same criteria as the monolith.
+    @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class,
+            HttpMessageNotReadableException.class})
     public ResponseEntity<ApiError> handleBadRequest(Exception ex, HttpServletRequest request) {
-        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Invalid request",
-                "The request contains an invalid parameter or value.", request, null);
+        String detail = "The request contains an invalid parameter or value.";
+        if (ex instanceof IllegalArgumentException && ex.getMessage() != null) {
+            detail = ex.getMessage();
+        }
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Invalid request", detail, request, null);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)

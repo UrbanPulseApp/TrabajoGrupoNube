@@ -155,8 +155,8 @@ class RequestIdFilterTest extends AbstractIntegrationTest {
         assertThat(RequestId.current()).isEmpty();
     }
 
-    // Test-only endpoints: the service has no controllers of its own yet. They hang from /api/audit
-    // because SecurityConfiguration denies any other path.
+    // Test-only endpoints with fixed outcomes. They hang from /api/audit because SecurityConfiguration
+    // denies any other path.
     @RestController
     @RequestMapping("/api/audit/tracing-test")
     static class TracingTestController {

@@ -32,7 +32,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // Token validation (ADR-17) and authorization by role (ADR-37) with real signed tokens.
-// /api/audit has no endpoints yet, so an authorized request gets 404.
 @AutoConfigureMockMvc
 class SecurityConfigurationTest extends AbstractIntegrationTest {
 
@@ -90,7 +89,7 @@ class SecurityConfigurationTest extends AbstractIntegrationTest {
     @ValueSource(strings = {"AUDITOR", "ADMIN"})
     void allowsAuditorAndAdmin(String role) throws Exception {
         mockMvc.perform(withToken(AUDIT_URL, validToken(role)))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -99,11 +98,11 @@ class SecurityConfigurationTest extends AbstractIntegrationTest {
                 .andReturn().getRequest().getSession(false)).isNull();
     }
 
-    // Would be 403 with CSRF protection enabled.
+    // Would be 403 with CSRF protection enabled; 405 because the API is read-only.
     @Test
     void doesNotRequireCsrfToken() throws Exception {
         mockMvc.perform(post(AUDIT_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + validToken("ADMIN")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isMethodNotAllowed());
     }
 
     @Test
