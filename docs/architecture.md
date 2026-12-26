@@ -4,8 +4,8 @@
 
 UrbanPulse evoluciona de un monolito modular a un **monolito más microservicios**. Este documento distingue dos arquitecturas:
 
-- **Implementada:** un **monolito modular** en capas (Layered Architecture), con un Backend REST en Java con Spring Boot, un Frontend Single Page Application (SPA) en React y una base de datos relacional PostgreSQL ejecutada en Docker Compose. El backend y el frontend se ejecutan fuera de contenedores; de la aplicación solo PostgreSQL está contenerizada. La describen las secciones siguientes.
-- **Aceptada para la iteración 2:** el monolito se mantiene como núcleo de incidencias y se añaden un microservicio de contexto externo y otro de auditoría. La resume la sección [Arquitectura de la iteración 2](#arquitectura-de-la-iteración-2) y se implementa en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
+- **Implementada:** un **monolito modular** en capas (Layered Architecture), con un Backend REST en Java con Spring Boot, un Frontend Single Page Application (SPA) en React y una base de datos relacional PostgreSQL ejecutada en Docker Compose. Se le ha añadido el primer microservicio, el de **auditoría** (`audit-service`), con su propia base de datos. En desarrollo, el backend y el frontend se ejecutan fuera de contenedores y Docker Compose levanta PostgreSQL; con perfiles, Compose ejecuta también el resto ([development.md §2.6](development.md#26-arquitectura-completa-con-docker-compose-iteración-2)). La describen las secciones siguientes.
+- **Aceptada para la iteración 2:** el monolito se mantiene como núcleo de incidencias y se añaden un microservicio de contexto externo y otro de auditoría (este ya implementado). La resume la sección [Arquitectura de la iteración 2](#arquitectura-de-la-iteración-2) y se implementa en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 
 ---
 
@@ -24,6 +24,10 @@ UrbanPulse evoluciona de un monolito modular a un **monolito más microservicios
 | **Evidencias** | Cloudinary (SDK de Java) y disco local | Imágenes nuevas en Cloudinary, con reserva de cupo y conciliación de cargas fallidas; PDF y adjuntos antiguos en disco ([ADR-15](adr/ADR-15-imagenes-incidencias-cloudinary.md) y [ADR-07](adr/ADR-07-almacenamiento-adjuntos-evidencias.md)). |
 | **Integraciones Externas** | Adapter Pattern | Comunicación resiliente con servicios de geolocalización y entorno urbano (clima, tráfico). |
 | **Observabilidad** | Spring Boot Actuator + Micrometer Prometheus | `health` público en todos los entornos; métricas para Prometheus y Grafana solo con el perfil local `k6` ([ADR-13](adr/ADR-13-observabilidad-local-actuator-prometheus.md)). |
+| **Microservicio de auditoría** | Java 11 + Spring Boot (`audit-service`) | Consume los eventos de dominio y ofrece su consulta a `AUDITOR` y `ADMIN` ([ADR-36](adr/ADR-36-base-datos-auditoria-solo-insercion.md) y [ADR-37](adr/ADR-37-rol-auditor-autorizacion-microservicio.md)). |
+| **Base de datos de auditoría** | PostgreSQL 16 (contenedor propio) | Registro inmutable `audit_events` y proyección `incident_status_history`. |
+| **Broker** | RabbitMQ 4 | Colas durables de la auditoría, con sus colas de mensajes fallidos ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). El monolito aún no publica en él ([#115](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/115)). |
+| **Proxy de entrada** | Nginx | Origen único del navegador: sirve la SPA y envía `/api/audit/**` a la auditoría y el resto de `/api/**` al monolito ([ADR-18](adr/ADR-18-proxy-entrada-servicios.md)). |
 
 ---
 
@@ -41,6 +45,19 @@ El backend sigue una separación clara por responsabilidades:
 
 ---
 
+## Microservicio de auditoría
+
+`audit-service` es un proyecto Maven independiente, sin código ni tablas compartidos con el monolito. Su arranque está en su [README](../audit-service/README.md) y su API, en el [acuerdo de API](api/acuerdo-api.md#api-del-microservicio-de-auditoría-apiaudit).
+
+- **`messaging`** — consume las colas de incidencias y de cuentas. Los fallos transitorios de la base de datos se reintentan y devuelven el mensaje a la cola; los mensajes no válidos van a la cola de mensajes fallidos.
+- **`service`** — guarda cada evento una sola vez (por `eventId`) y, en la misma transacción, actualiza el tiempo que pasa la incidencia en cada estado.
+- **`repository`** — SQL directo sobre `audit_events`, en la que el usuario de la aplicación solo puede insertar y leer.
+- **`api`** — consulta paginada y de solo lectura.
+- **`security`** — valida los tokens del monolito con su clave pública, sin llamarlo en cada petición.
+- **`maintenance`** — tarea que reconstruye las proyecciones a partir de los eventos.
+
+---
+
 ## Integraciones Externas
 
 Las fuentes externas enriquecen cada incidencia con contexto urbano (geolocalización, clima y tráfico). En esta versión las integraciones están implementadas como **adaptadores mock** (`MockGeoLocationAdapter`, `MockTrafficAdapter`, `MockWeatherAdapter`), por lo que no dependen de servicios reales.
@@ -51,7 +68,7 @@ Siguen una **degradación controlada**: si una fuente externa falla o no está d
 
 ## Arquitectura de la iteración 2
 
-El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, están implementados el almacenamiento de imágenes en Cloudinary, la emisión de tokens del monolito y los reportes ciudadanos con su alta (`POST /api/reports`); el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
+El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, están implementados el almacenamiento de imágenes en Cloudinary, la emisión de tokens del monolito, los reportes ciudadanos con su alta (`POST /api/reports`), el proxy de entrada, el broker y el microservicio de auditoría (faltan los eventos que publica el monolito, [#115](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/115), y el dashboard, [#131](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/131)); el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 
 | Elemento | Responsabilidad | Datos propios | Decisiones |
 |-|-|-|-|
