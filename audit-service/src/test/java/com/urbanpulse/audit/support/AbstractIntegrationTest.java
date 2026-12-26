@@ -12,7 +12,9 @@ import org.testcontainers.utility.DockerImageName;
 // initializer and shared by every test class (Testcontainers' Ryuk removes them at exit).
 // @Testcontainers/@Container are deliberately not used, because they would stop the
 // containers after each test class.
-@SpringBootTest
+// The token key is blank by default, so a developer's own .env never affects the tests. Those that
+// need tokens register TestTokenKeys.MONOLITH with @DynamicPropertySource.
+@SpringBootTest(properties = "urbanpulse.security.tokens.public-key=")
 public abstract class AbstractIntegrationTest {
 
     // Must match the passwords in src/test/resources/db/init-audit-roles.sql.

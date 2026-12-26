@@ -27,7 +27,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -71,11 +70,11 @@ class RequestIdFilterTest extends AbstractIntegrationTest {
     // Uses a plain controller: actuator endpoints enumerate every header, and Spring Security's
     // firewall rejects the one with line breaks (a real server never lets it through).
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "AUDITOR")
     void shouldReplaceInvalidIncomingRequestIds() throws Exception {
         String tooLong = String.join("", Collections.nCopies(65, "a"));
         for (String invalid : new String[]{"forged id\r\nX-Admin: true", "<script>", tooLong, ""}) {
-            MvcResult result = mockMvc.perform(get("/tracing-test/ok").header(RequestId.HEADER, invalid))
+            MvcResult result = mockMvc.perform(get("/api/audit/tracing-test/ok").header(RequestId.HEADER, invalid))
                     .andExpect(status().isOk())
                     .andReturn();
 
@@ -84,9 +83,9 @@ class RequestIdFilterTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "AUDITOR")
     void shouldRepeatRequestIdInBodyOfNotFoundErrors() throws Exception {
-        MvcResult result = mockMvc.perform(get("/tracing-test/items/" + UUID.randomUUID())
+        MvcResult result = mockMvc.perform(get("/api/audit/tracing-test/items/" + UUID.randomUUID())
                         .header(RequestId.HEADER, "trace-404"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.requestId", is("trace-404")))
@@ -97,9 +96,9 @@ class RequestIdFilterTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "AUDITOR")
     void shouldRepeatRequestIdInBodyOfUnexpectedErrors() throws Exception {
-        MvcResult result = mockMvc.perform(get("/tracing-test/boom")
+        MvcResult result = mockMvc.perform(get("/api/audit/tracing-test/boom")
                         .header(RequestId.HEADER, "trace-500"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.requestId", is("trace-500")))
@@ -109,9 +108,9 @@ class RequestIdFilterTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "AUDITOR")
     void shouldRepeatGeneratedRequestIdInBodyOfBadRequestErrors() throws Exception {
-        MvcResult result = mockMvc.perform(get("/tracing-test/items/not-a-uuid"))
+        MvcResult result = mockMvc.perform(get("/api/audit/tracing-test/items/not-a-uuid"))
                 .andExpect(status().isBadRequest())
                 .andReturn();
 
@@ -123,17 +122,16 @@ class RequestIdFilterTest extends AbstractIntegrationTest {
     // 401 and 403 are written by Spring Security, so these two prove the filter runs before it.
     @Test
     void shouldSetRequestIdOnUnauthorizedResponses() throws Exception {
-        mockMvc.perform(get("/tracing-test/boom").accept(MediaType.APPLICATION_JSON)
+        mockMvc.perform(get("/api/audit/tracing-test/boom").accept(MediaType.APPLICATION_JSON)
                         .header(RequestId.HEADER, "trace-401"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(RequestId.HEADER, "trace-401"));
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "CITIZEN")
     void shouldSetRequestIdOnForbiddenResponses() throws Exception {
-        // Rejected because the CSRF token is missing.
-        mockMvc.perform(post("/tracing-test/boom").header(RequestId.HEADER, "trace-403"))
+        mockMvc.perform(get("/api/audit/tracing-test/boom").header(RequestId.HEADER, "trace-403"))
                 .andExpect(status().isForbidden())
                 .andExpect(header().string(RequestId.HEADER, "trace-403"));
     }
@@ -157,9 +155,10 @@ class RequestIdFilterTest extends AbstractIntegrationTest {
         assertThat(RequestId.current()).isEmpty();
     }
 
-    // Test-only endpoints: the service has no controllers of its own yet.
+    // Test-only endpoints: the service has no controllers of its own yet. They hang from /api/audit
+    // because SecurityConfiguration denies any other path.
     @RestController
-    @RequestMapping("/tracing-test")
+    @RequestMapping("/api/audit/tracing-test")
     static class TracingTestController {
 
         @GetMapping("/ok")
