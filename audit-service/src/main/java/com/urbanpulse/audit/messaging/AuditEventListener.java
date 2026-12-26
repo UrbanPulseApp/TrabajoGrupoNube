@@ -50,10 +50,12 @@ public class AuditEventListener {
 
             IngestionResult result = ingestionService.ingest(event);
 
-            // Counted after the commit, so retried attempts are not counted.
+            // Recorded after the commit, so retried attempts are not counted.
             metrics.consumed(event.getEventType());
             if (result == IngestionResult.DUPLICATE) {
                 metrics.duplicate(event.getEventType());
+            } else {
+                metrics.stored();
             }
             // Identifiers only: the payload never reaches the logs (ADR-21).
             log.info("Audit event {} [eventId={}, incidentId={}]",

@@ -112,14 +112,13 @@ class SecurityConfigurationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.status").value("UP"));
     }
 
-    // Only health is exposed over HTTP, so ADMIN gets 404 instead of the metrics.
     @Test
     void otherActuatorEndpointsRequireAdmin() throws Exception {
         String url = "/actuator/metrics";
 
         expectUnauthorized(get(url), url);
         expectForbidden(withToken(url, validToken("AUDITOR")), url);
-        mockMvc.perform(withToken(url, validToken("ADMIN"))).andExpect(status().isNotFound());
+        mockMvc.perform(withToken(url, validToken("ADMIN"))).andExpect(status().isOk());
     }
 
     @ParameterizedTest

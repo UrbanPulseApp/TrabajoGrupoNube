@@ -5,6 +5,9 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.urbanpulse.audit.service.AuditEventIngestionService;
 import com.urbanpulse.audit.service.IngestionResult;
 import com.urbanpulse.audit.tracing.RequestId;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MockClock;
+import io.micrometer.core.instrument.simple.SimpleConfig;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +19,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -25,11 +29,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-// Unit test of the logging context and of the counters when the database fails: no broker, no database.
+// Unit test of the logging context and of the metrics, with a manual clock: no broker, no database.
 class AuditEventListenerTest {
 
     private final AuditEventIngestionService ingestionService = mock(AuditEventIngestionService.class);
-    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private final MockClock clock = new MockClock();
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry(SimpleConfig.DEFAULT, clock);
     private final Map<String, String> mdcDuringIngestion = new HashMap<>();
 
     private AuditEventListener listener;
@@ -65,8 +70,39 @@ class AuditEventListenerTest {
 
         assertThatThrownBy(() -> listener.onEvent(message)).isSameAs(failure);
 
-        assertThat(meterRegistry.getMeters()).isEmpty();
+        assertThat(meterRegistry.getMeters()).noneMatch(Counter.class::isInstance);
+        assertThat(lastReceivedAge()).isNaN();
         assertMdcIsClean();
+    }
+
+    @Test
+    void lastReceivedAgeCountsTheSecondsSinceTheLastStoredEvent() throws IOException {
+        when(ingestionService.ingest(any())).thenReturn(IngestionResult.STORED);
+        assertThat(lastReceivedAge()).isNaN();
+
+        listener.onEvent(incidentReported());
+        assertThat(lastReceivedAge()).isZero();
+
+        clock.add(Duration.ofSeconds(90));
+        assertThat(lastReceivedAge()).isEqualTo(90);
+
+        listener.onEvent(incidentReported());
+        assertThat(lastReceivedAge()).isZero();
+    }
+
+    @Test
+    void duplicatesDoNotResetTheLastReceivedAge() throws IOException {
+        when(ingestionService.ingest(any())).thenReturn(IngestionResult.STORED, IngestionResult.DUPLICATE);
+        listener.onEvent(incidentReported());
+        clock.add(Duration.ofSeconds(90));
+
+        listener.onEvent(incidentReported());
+
+        assertThat(lastReceivedAge()).isEqualTo(90);
+    }
+
+    private double lastReceivedAge() {
+        return meterRegistry.get(AuditEventMetrics.LAST_RECEIVED_AGE).gauge().value();
     }
 
     private void assertMdcIsClean() {

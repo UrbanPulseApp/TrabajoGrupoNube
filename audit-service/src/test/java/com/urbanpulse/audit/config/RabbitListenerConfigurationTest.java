@@ -3,6 +3,7 @@ package com.urbanpulse.audit.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.urbanpulse.audit.messaging.AuditEventMetrics;
 import com.urbanpulse.audit.messaging.AuditMessageRecoverer;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,7 +61,7 @@ class RabbitListenerConfigurationTest {
 
         assertThatThrownBy(() -> recoverer.recover(message, wrap(failure)))
                 .isInstanceOf(ImmediateRequeueAmqpException.class);
-        assertThat(meterRegistry.getMeters()).isEmpty();
+        assertThat(meterRegistry.getMeters()).noneMatch(Counter.class::isInstance);
     }
 
     @ParameterizedTest
