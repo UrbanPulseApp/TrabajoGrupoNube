@@ -58,6 +58,9 @@ services:
       URBANPULSE_ADMIN_EMAIL: ${URBANPULSE_ADMIN_EMAIL:-}
       URBANPULSE_ADMIN_PASSWORD: ${URBANPULSE_ADMIN_PASSWORD:-}
       REPORT_GROUPING_RADIUS_METERS: ${REPORT_GROUPING_RADIUS_METERS:-50}
+      # Private key that signs the access tokens for the microservices (ADR-17). If it is empty, the
+      # monolith works, but POST /api/auth/tokens answers 503. Only the monolith receives it.
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
       # Ready for the F4 client (#127) and the outbox publisher (#115).
       CONTEXT_SERVICE_URL: http://context-service:8083
       RABBIT_HOST: rabbitmq

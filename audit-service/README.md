@@ -110,7 +110,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 rm cookies.txt
 ```
 
-Si `audit-service` está en Docker, cambia `http://localhost:8082` por `http://localhost:8000` (el proxy). Pide el token igualmente al monolito arrancado en el equipo: `docker-compose.yml` todavía no pasa `JWT_PRIVATE_KEY` al contenedor `backend`.
+Con todo en Docker (`docker compose --profile app --profile audit up -d --build`), cambia las cuatro direcciones por la del proxy, `http://localhost:8000`.
 
 `/actuator/health` es público; el resto de Actuator (`/actuator/prometheus`, `/actuator/metrics`) necesita un token de `ADMIN`.
 
