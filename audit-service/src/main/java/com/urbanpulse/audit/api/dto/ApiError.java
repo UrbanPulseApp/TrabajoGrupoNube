@@ -3,7 +3,6 @@ package com.urbanpulse.audit.api.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
-import java.util.UUID;
 
 // Unified API error contract, identical to the monolith's ApiError
 // (see ADR-06 and docs/api/acuerdo-api.md).
@@ -84,11 +83,6 @@ public class ApiError {
 
     public void setErrors(List<FieldError> errors) {
         this.errors = errors;
-    }
-
-    // Generates a traceability request id when the caller does not provide a valid one.
-    public static String newRequestId() {
-        return UUID.randomUUID().toString();
     }
 
     // Detail of a single field that failed validation.

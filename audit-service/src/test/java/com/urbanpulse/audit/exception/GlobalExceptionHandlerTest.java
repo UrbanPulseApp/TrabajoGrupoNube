@@ -2,6 +2,8 @@ package com.urbanpulse.audit.exception;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.urbanpulse.audit.tracing.RequestId;
+import com.urbanpulse.audit.tracing.RequestIdFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -28,8 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// Unit test of the error contract: standalone MockMvc with a test-only controller,
-// no Spring context, no database and no broker.
+// Unit test of the error contract: standalone MockMvc with a test-only controller and the
+// request-id filter, no Spring context, no database and no broker.
 class GlobalExceptionHandlerTest {
 
     private static final String UUID_REGEX =
@@ -42,6 +44,7 @@ class GlobalExceptionHandlerTest {
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(new TestController())
                 .setControllerAdvice(new GlobalExceptionHandler())
+                .addFilters(new RequestIdFilter())
                 .build();
     }
 
@@ -54,7 +57,7 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.title").value("Invalid request"))
                 .andExpect(jsonPath("$.type").value("https://api.urbanpulse.com/problems/bad_request"))
                 .andExpect(jsonPath("$.instance").value("/test/items/not-a-uuid"))
-                .andExpect(header().exists(GlobalExceptionHandler.REQUEST_ID_HEADER));
+                .andExpect(header().exists(RequestId.HEADER));
     }
 
     @Test
@@ -93,7 +96,7 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.detail").value("Audit event " + id + " not found"))
                 .andExpect(jsonPath("$.instance").value("/test/items/" + id))
                 .andExpect(jsonPath("$.errors").doesNotExist())
-                .andExpect(header().exists(GlobalExceptionHandler.REQUEST_ID_HEADER));
+                .andExpect(header().exists(RequestId.HEADER));
     }
 
     @Test
@@ -120,8 +123,8 @@ class GlobalExceptionHandlerTest {
     void reusesValidIncomingRequestId() throws Exception {
         String incoming = "req-12345.abc_DEF";
 
-        mockMvc.perform(get("/test/boom").header(GlobalExceptionHandler.REQUEST_ID_HEADER, incoming))
-                .andExpect(header().string(GlobalExceptionHandler.REQUEST_ID_HEADER, incoming))
+        mockMvc.perform(get("/test/boom").header(RequestId.HEADER, incoming))
+                .andExpect(header().string(RequestId.HEADER, incoming))
                 .andExpect(jsonPath("$.requestId").value(incoming));
     }
 
@@ -137,15 +140,35 @@ class GlobalExceptionHandlerTest {
         String invalid = "bad id <script>";
 
         MvcResult result = mockMvc.perform(get("/test/boom")
-                        .header(GlobalExceptionHandler.REQUEST_ID_HEADER, invalid))
+                        .header(RequestId.HEADER, invalid))
                 .andReturn();
 
         String headerValue = assertGeneratedRequestId(result);
         assertThat(headerValue).isNotEqualTo(invalid);
     }
 
+    @Test
+    void notFoundRepeatsRequestIdInHeaderAndBody() throws Exception {
+        MvcResult result = mockMvc.perform(get("/test/items/" + UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andReturn();
+
+        assertGeneratedRequestId(result);
+    }
+
+    @Test
+    void setsHeaderItselfWhenTheFilterDidNotRun() throws Exception {
+        MockMvc withoutFilter = MockMvcBuilders.standaloneSetup(new TestController())
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        assertGeneratedRequestId(withoutFilter.perform(get("/test/boom")).andReturn());
+    }
+
     private String assertGeneratedRequestId(MvcResult result) throws Exception {
-        String headerValue = result.getResponse().getHeader(GlobalExceptionHandler.REQUEST_ID_HEADER);
+        // Exactly one header: the handler must not add a second copy to the filter's.
+        assertThat(result.getResponse().getHeaders(RequestId.HEADER)).hasSize(1);
+        String headerValue = result.getResponse().getHeader(RequestId.HEADER);
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
 
         assertThat(headerValue).matches(UUID_REGEX);

@@ -1,6 +1,7 @@
 package com.urbanpulse.audit.exception;
 
 import com.urbanpulse.audit.api.dto.ApiError;
+import com.urbanpulse.audit.tracing.RequestId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -19,7 +20,6 @@ import javax.validation.ConstraintViolation;
 import javax.validation.ConstraintViolationException;
 import javax.validation.Path;
 import java.util.List;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 // Centralized exception handling (ADR-06). Every error response follows the ApiError
@@ -27,13 +27,7 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    public static final String REQUEST_ID_HEADER = "X-Request-ID";
-
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-
-    // Accepted format for an incoming X-Request-ID; anything else is replaced by a new UUID
-    // so that arbitrary client input never reaches response headers or logs (ADR-21).
-    private static final Pattern VALID_REQUEST_ID = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiError> handleNotFound(ResourceNotFoundException ex,
@@ -113,21 +107,12 @@ public class GlobalExceptionHandler {
         return name;
     }
 
-    // PROVISIONAL: the request id is resolved here only for error responses.
-    // It will be replaced by the shared request-id filter from #112 (ADR-21), which will
-    // set X-Request-ID on every response and in the logs; this handler will then reuse it.
-    static String resolveRequestId(HttpServletRequest request) {
-        String incoming = request.getHeader(REQUEST_ID_HEADER);
-        if (incoming != null && VALID_REQUEST_ID.matcher(incoming).matches()) {
-            return incoming;
-        }
-        return ApiError.newRequestId();
-    }
-
     private ResponseEntity<ApiError> build(HttpStatus status, String code, String title,
                                            String detail, HttpServletRequest request,
                                            List<ApiError.FieldError> errors) {
-        String requestId = resolveRequestId(request);
+        // Reuse the X-Request-ID resolved by RequestIdFilter (ADR-21), so ApiError.requestId
+        // matches the response header.
+        String requestId = RequestId.from(request);
 
         ApiError error = new ApiError();
         error.setType("https://api.urbanpulse.com/problems/" + code.toLowerCase());
@@ -139,8 +124,12 @@ public class GlobalExceptionHandler {
         error.setRequestId(requestId);
         error.setErrors(errors);
 
+        // The filter already set the header on the response; add it here only when the filter
+        // did not run (e.g. unit tests without filters), to avoid a duplicate header.
         HttpHeaders headers = new HttpHeaders();
-        headers.add(REQUEST_ID_HEADER, requestId);
+        if (request.getAttribute(RequestId.ATTRIBUTE) == null) {
+            headers.set(RequestId.HEADER, requestId);
+        }
 
         return ResponseEntity.status(status).headers(headers).body(error);
     }
