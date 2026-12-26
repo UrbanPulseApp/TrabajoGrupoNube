@@ -1,0 +1,18 @@
+{
+  "eventId": "6f1c2a7e-3b84-4c1d-9a52-0d7e8b1f4a01",
+  "eventType": "IncidentReported",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-01T09:30:00Z",
+  "incidentId": "a3d5c7e9-1f2b-4a6c-8e0d-5b7f9a1c3e10",
+  "actor": {
+    "actorId": "c1b2a394-8576-4d3e-9f10-2a4b6c8d0e21",
+    "role": "CITIZEN"
+  },
+  "correlationId": "2f9d4b6a-7c81-4e35-b0a9-6d1e3f5a7c30",
+  "payload": {
+    "category": "LIGHTING",
+    "latitude": 36.7213,
+    "longitude": -4.4214,
+    "status": "REPORTED"
+  }
+}

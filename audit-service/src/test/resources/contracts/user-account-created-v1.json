@@ -1,0 +1,15 @@
+{
+  "eventId": "8b3e4c90-5da6-4e3f-9c74-2f9a0d3b6c03",
+  "eventType": "UserAccountCreated",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-01T11:00:00Z",
+  "actor": {
+    "actorId": "e3d4c5b6-a798-4f50-9b32-4c6d8e0f2a23",
+    "role": "ADMIN"
+  },
+  "correlationId": "4b1f6d8c-9ea3-4057-b2cb-8f3a5b7c9e32",
+  "payload": {
+    "userId": "f4e5d6c7-b8a9-4061-8c43-5d7e9f1a3b24",
+    "role": "AUDITOR"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "eventId": "7a2d3b8f-4c95-4d2e-8b63-1e8f9c2a5b02",
+  "eventType": "IncidentStatusChanged",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-01T10:15:00Z",
+  "incidentId": "a3d5c7e9-1f2b-4a6c-8e0d-5b7f9a1c3e10",
+  "actor": {
+    "actorId": "d2c3b4a5-9687-4e4f-8a21-3b5c7d9e1f22",
+    "role": "OPERATOR"
+  },
+  "correlationId": "3a0e5c7b-8d92-4f46-a1ba-7e2f4a6b8d31",
+  "payload": {
+    "previousStatus": "REPORTED",
+    "newStatus": "REJECTED",
+    "reason": "Outside municipal jurisdiction"
+  }
+}
