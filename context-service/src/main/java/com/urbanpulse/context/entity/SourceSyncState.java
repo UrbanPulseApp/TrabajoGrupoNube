@@ -13,7 +13,6 @@ import javax.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Result of the last extraction of each source; the basis for its freshness (ADR-30, ADR-33). */
 @Entity
 @Table(name = "source_sync_states")
 public class SourceSyncState {
@@ -45,7 +44,6 @@ public class SourceSyncState {
     private int rejectedRecords;
 
     protected SourceSyncState() {
-        // Required by JPA
     }
 
     public SourceSyncState(String source, Instant lastAttemptAt, Instant lastSuccessAt,

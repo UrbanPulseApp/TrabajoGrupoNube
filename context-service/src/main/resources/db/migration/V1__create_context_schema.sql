@@ -1,14 +1,10 @@
--- Normalized external context model (ADR-30). Runs as context_owner.
--- Plain PostgreSQL 16, without a spatial extension: areas are stored as GeoJSON and coordinates as
--- WGS84 (EPSG:4326) degrees; the service does the spatial calculations in Java (ADR-30, position 2).
-
 CREATE TABLE urban_areas (
     id          uuid         PRIMARY KEY,
     source      varchar(50)  NOT NULL,
     external_id varchar(100) NOT NULL,
     type        varchar(20)  NOT NULL,
     name        varchar(200) NOT NULL,
-    boundary    text         NOT NULL, -- GeoJSON geometry, longitude first
+    boundary    text         NOT NULL,
     ingested_at timestamptz  NOT NULL,
     CONSTRAINT uk_urban_areas_natural_key UNIQUE (source, type, external_id),
     CONSTRAINT ck_urban_areas_type CHECK (type IN ('BARRIO', 'DISTRITO')),
@@ -32,7 +28,7 @@ CREATE TABLE urban_assets (
     CONSTRAINT ck_urban_assets_coordinates
         CHECK (latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)
 );
--- Bounding box prefilter of the nearby assets query (#127).
+
 CREATE INDEX idx_urban_assets_coordinates ON urban_assets (latitude, longitude);
 
 CREATE TABLE weather_stations (
@@ -76,7 +72,6 @@ CREATE TABLE source_sync_states (
     CONSTRAINT ck_source_sync_states_result CHECK (result IN ('PENDING', 'SUCCESS', 'FAILURE'))
 );
 
--- The application reads and writes data, but cannot change the schema.
 GRANT SELECT, INSERT, UPDATE, DELETE
     ON urban_areas, urban_assets, weather_stations, external_observations, source_sync_states
     TO context_app;

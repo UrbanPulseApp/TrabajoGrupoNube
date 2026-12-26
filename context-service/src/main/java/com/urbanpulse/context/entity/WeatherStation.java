@@ -9,7 +9,6 @@ import javax.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** AEMET weather station (ADR-29, ADR-30). */
 @Entity
 @Table(name = "weather_stations")
 public class WeatherStation {
@@ -34,7 +33,6 @@ public class WeatherStation {
     private Instant updatedAt;
 
     protected WeatherStation() {
-        // Required by JPA
     }
 
     public WeatherStation(String aemetCode, String name, double latitude, double longitude, Instant updatedAt) {

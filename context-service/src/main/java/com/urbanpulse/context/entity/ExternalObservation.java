@@ -16,7 +16,6 @@ import javax.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** One measurement of a weather station at a given instant (ADR-29, ADR-30). */
 @Entity
 @Table(name = "external_observations")
 public class ExternalObservation {
@@ -49,7 +48,6 @@ public class ExternalObservation {
     private String quality;
 
     protected ExternalObservation() {
-        // Required by JPA
     }
 
     public ExternalObservation(WeatherStation station, ObservationMetric metric, double value, String unit,

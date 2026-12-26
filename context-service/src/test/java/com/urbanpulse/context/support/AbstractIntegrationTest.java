@@ -7,11 +7,9 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
-// Isolated PostgreSQL 16 container, shared by every test class of the JVM (ADR-14).
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public abstract class AbstractIntegrationTest {
 
-    // The same script that Docker Compose uses, so the tests also cover the roles.
     protected static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(DockerImageName.parse("postgres:16-alpine"))
             .withDatabaseName("urbanpulse_context")
             .withEnv("SERVICE_DB_OWNER", "context_owner")

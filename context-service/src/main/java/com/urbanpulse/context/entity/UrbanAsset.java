@@ -13,11 +13,6 @@ import javax.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Georeferenced municipal asset: a bus stop or a traffic light (ADR-28, ADR-30).
- *
- * <p>The {@code metadata} column is not mapped yet: the ingestion (#125) decides which fields it keeps.
- */
 @Entity
 @Table(name = "urban_assets")
 public class UrbanAsset {
@@ -49,7 +44,6 @@ public class UrbanAsset {
     private Instant ingestedAt;
 
     protected UrbanAsset() {
-        // Required by JPA
     }
 
     public UrbanAsset(String source, String externalId, UrbanAssetType type, String name, double latitude, double longitude,

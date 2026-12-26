@@ -13,7 +13,6 @@ import javax.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Neighbourhood or district with its boundary in WGS84 (ADR-28, ADR-30). */
 @Entity
 @Table(name = "urban_areas")
 public class UrbanArea {
@@ -35,7 +34,7 @@ public class UrbanArea {
     @Column(name = "name", nullable = false, length = 200)
     private String name;
 
-    /** GeoJSON geometry (Polygon or MultiPolygon), longitude first. */
+
     @Column(name = "boundary", nullable = false, columnDefinition = "text")
     private String boundary;
 
@@ -43,7 +42,6 @@ public class UrbanArea {
     private Instant ingestedAt;
 
     protected UrbanArea() {
-        // Required by JPA
     }
 
     public UrbanArea(String source, String externalId, UrbanAreaType type, String name,
