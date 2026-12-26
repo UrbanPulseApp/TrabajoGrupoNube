@@ -31,6 +31,16 @@ public class IncidentStatusHistoryRepository {
     private static final String DELETE_HISTORY =
             "DELETE FROM incident_status_history WHERE incident_id = :incidentId";
 
+    // Blocks other writers until the transaction ends; readers keep seeing the previous rows.
+    private static final String LOCK_HISTORY =
+            "LOCK TABLE incident_status_history IN SHARE ROW EXCLUSIVE MODE";
+
+    // DELETE instead of TRUNCATE, which audit_app is not allowed to run.
+    private static final String DELETE_ALL_HISTORY = "DELETE FROM incident_status_history";
+
+    private static final String SELECT_INCIDENT_IDS =
+            "SELECT DISTINCT incident_id FROM audit_events WHERE incident_id IS NOT NULL";
+
     private static final String INSERT_PERIOD =
             "INSERT INTO incident_status_history (incident_id, status, entered_at, exited_at, "
                     + "duration_seconds, entered_event_id, exited_event_id) "
@@ -57,6 +67,18 @@ public class IncidentStatusHistoryRepository {
 
     public void deleteByIncidentId(UUID incidentId) {
         jdbcTemplate.update(DELETE_HISTORY, new MapSqlParameterSource("incidentId", incidentId));
+    }
+
+    public void lockForRebuild() {
+        jdbcTemplate.getJdbcOperations().execute(LOCK_HISTORY);
+    }
+
+    public void deleteAll() {
+        jdbcTemplate.getJdbcOperations().update(DELETE_ALL_HISTORY);
+    }
+
+    public List<UUID> findIncidentIds() {
+        return jdbcTemplate.getJdbcOperations().queryForList(SELECT_INCIDENT_IDS, UUID.class);
     }
 
     public void insertAll(List<IncidentStatusPeriod> periods) {

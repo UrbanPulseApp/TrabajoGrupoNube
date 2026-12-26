@@ -39,6 +39,19 @@ public class IncidentStatusProjectionService {
         repository.insertAll(replay(incidentId, repository.findStatusEvents(incidentId)));
     }
 
+    // Recreates the whole projection from audit_events, in case it gets corrupted (ADR-36), and
+    // returns the number of incidents processed. It is a single transaction: if it fails, the
+    // previous projection is kept. The lock makes it safe while the service is consuming: without
+    // it, both would insert the same rows and a valid event would end in the dead letter queue.
+    @Transactional
+    public int rebuildAll() {
+        repository.lockForRebuild();
+        repository.deleteAll();
+        List<UUID> incidentIds = repository.findIncidentIds();
+        incidentIds.forEach(this::rebuildIncident);
+        return incidentIds.size();
+    }
+
     // Each event closes the open status, if any, and opens the next one.
     private List<IncidentStatusPeriod> replay(UUID incidentId, List<IncidentStatusEvent> events) {
         List<IncidentStatusPeriod> periods = new ArrayList<>();
