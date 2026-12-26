@@ -30,4 +30,9 @@ public final class AuditEventTypes {
         }
         return SUPPORTED_VERSIONS.getOrDefault(eventType, UNKNOWN_TYPE_VERSIONS).contains(schemaVersion);
     }
+
+    // Returns true for the types that move an incident to a new status.
+    public static boolean isIncidentStatusEvent(String eventType) {
+        return INCIDENT_REPORTED.equals(eventType) || INCIDENT_STATUS_CHANGED.equals(eventType);
+    }
 }
