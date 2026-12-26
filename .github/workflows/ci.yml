@@ -37,6 +37,24 @@ jobs:
     - name: Compilar y ejecutar pruebas con Maven
       run: mvn -B verify --file backend/pom.xml
 
+  audit-service:
+    runs-on: ubuntu-latest
+
+    # Sin services: Testcontainers arranca PostgreSQL y RabbitMQ en el propio runner
+    steps:
+    - name: Descargar código del repositorio
+      uses: actions/checkout@v4
+
+    - name: Configurar JDK 11
+      uses: actions/setup-java@v4
+      with:
+        java-version: '11'
+        distribution: 'temurin'
+        cache: maven
+
+    - name: Compilar y ejecutar pruebas con Maven
+      run: mvn -B verify --file audit-service/pom.xml
+
   frontend:
     runs-on: ubuntu-latest
 
@@ -69,3 +87,6 @@ jobs:
 
     - name: Construir las imágenes del monolito y del proxy
       run: docker compose --profile app build
+
+    - name: Construir la imagen del microservicio de auditoría
+      run: docker compose --profile audit build audit-service
