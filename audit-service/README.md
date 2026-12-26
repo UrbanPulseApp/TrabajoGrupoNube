@@ -40,8 +40,11 @@ Desde la raíz del repositorio:
 docker compose --profile audit up -d --build
 docker compose --profile audit ps                      # audit-db, rabbitmq y audit-service: healthy
 docker compose --profile audit logs -f audit-service
-docker compose --profile audit down                    # parar; conserva los datos
+docker compose --profile audit stop audit-service audit-db rabbitmq   # parar solo la auditoría
+docker compose --profile audit down                    # parar y eliminar los contenedores; conserva los datos
 ```
+
+El PostgreSQL del monolito no pertenece a ningún perfil, así que `up` también lo arranca y `down` también lo para. Si estás usando el monolito, para la auditoría con `stop`.
 
 Aquí la configuración sale del `.env` de la raíz, no de `audit-service/.env`. El contenedor no publica su puerto en el equipo: a la API se llega por el proxy, que está en el perfil `app` (`--profile app --profile audit`), en `http://localhost:8000/api/audit/...`.
 
@@ -82,7 +85,8 @@ Sirve para probar el servicio sin el monolito. Arranca antes `audit-service`, qu
    | `urbanpulse.user-events` | `UserAccountCreated` | `user-account-created-v1.json` | Se guarda. |
    | `urbanpulse.incident-events` | `IncidentStatusChanged` | `incident-status-changed-v99.json` | Versión no soportada: va a `audit.incident-events.dlq`. |
 
-4. Pulsa **Publish message**. En los logs aparece `Audit event STORED`.
+4. Pulsa **Publish message**. En los logs aparece `Audit event STORED`. Con el JSON de la versión 99 aparece `unsupported schemaVersion 99` y la traza de una excepción: es lo esperado.
+5. Para ver un mensaje fallido, entra en **Queues and Streams**, abre `audit.incident-events.dlq`, despliega **Get messages** y pulsa **Get Message(s)**. Con el **Ack Mode** por defecto (`Nack message requeue true`), el mensaje sigue en la cola después de verlo.
 
 Para publicar otra vez el mismo JSON, cambia su `eventId` por otro UUID; si no, se descarta (`Audit event DUPLICATE`). La clave no filtra nada, porque las colas reciben todos los mensajes de su exchange.
 
@@ -107,10 +111,25 @@ TOKEN=$(curl -s -b cookies.txt -H "Content-Type: application/json" -H "X-XSRF-TO
 curl -s -H "Authorization: Bearer $TOKEN" \
   "http://localhost:8082/api/audit/events?type=IncidentReported&page=0&size=20"
 
+# 4. Consulta el historial de una incidencia (esta es la de los JSON de prueba)
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8082/api/audit/incidents/a3d5c7e9-1f2b-4a6c-8e0d-5b7f9a1c3e10/history"
+
 rm cookies.txt
 ```
 
-Con todo en Docker (`docker compose --profile app --profile audit up -d --build`), cambia las cuatro direcciones por la del proxy, `http://localhost:8000`.
+Con todo en Docker (`docker compose --profile app --profile audit up -d --build`), cambia todas las direcciones por la del proxy, `http://localhost:8000`.
+
+**Sin contraseña (solo en desarrollo):** con `URBANPULSE_DEMO_LOGIN_ENABLED=true` en el `.env` de la raíz y el monolito reiniciado, puedes entrar con la cuenta de prueba de `AUDITOR`. Sustituye el paso 1 por este, que sí necesita el token CSRF, y sigue con el paso 2:
+
+```bash
+CSRF=$(curl -s -c cookies.txt http://localhost:8080/api/auth/csrf \
+  | sed -E 's/.*"token":"([^"]+)".*/\1/')
+curl -s -b cookies.txt -c cookies.txt -H "Content-Type: application/json" -H "X-XSRF-TOKEN: $CSRF" \
+  -d '{"role":"AUDITOR"}' http://localhost:8080/api/auth/demo-login
+```
+
+Vuelve a ponerla en `false` al terminar: permite entrar con cualquier rol, también `ADMIN`.
 
 `/actuator/health` es público; el resto de Actuator (`/actuator/prometheus`, `/actuator/metrics`) necesita un token de `ADMIN`.
 
