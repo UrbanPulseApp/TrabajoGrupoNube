@@ -15,6 +15,7 @@ public class IncidentResponse {
     private IncidentStatus status;
     private LocalDateTime createdAt;
     private LocationResponse location;
+    private int reportCount;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Double distanceMeters;
@@ -76,6 +77,14 @@ public class IncidentResponse {
 
     public void setLocation(LocationResponse location) {
         this.location = location;
+    }
+
+    public int getReportCount() {
+        return reportCount;
+    }
+
+    public void setReportCount(int reportCount) {
+        this.reportCount = reportCount;
     }
 
     public Double getDistanceMeters() {

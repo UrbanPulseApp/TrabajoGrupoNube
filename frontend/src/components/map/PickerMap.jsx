@@ -23,14 +23,14 @@ function FollowPosition({ position }) {
 }
 
 /** Mapa para situar un aviso: clic para colocar el marcador y arrastre para afinar. */
-export default function PickerMap({ location, onPick, enabled = true, nearby = [], mapRef }) {
+export default function PickerMap({ location, onPick, enabled = true, nearby = [], selectedId, mapRef }) {
   const position = useMemo(() => (location ? [location.latitude, location.longitude] : null), [location]);
   return (
     <MapSurface mapRef={mapRef} zoom={14} className={enabled ? "is-picking" : ""}>
       <ClickToPlace enabled={enabled} onPick={onPick} />
       <FollowPosition position={position} />
       {nearby.map((incident) => (
-        <Marker key={incident.id} position={[incident.location.latitude, incident.location.longitude]} icon={incidentIcon(incident.status, incident.category)} opacity={0.85}>
+        <Marker key={incident.id} position={[incident.location.latitude, incident.location.longitude]} icon={incidentIcon(incident.status, incident.category, incident.id === selectedId)} opacity={0.85}>
           <Tooltip direction="top" offset={[0, -44]}>{incident.title}</Tooltip>
         </Marker>
       ))}

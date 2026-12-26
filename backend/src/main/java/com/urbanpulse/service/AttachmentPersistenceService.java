@@ -39,11 +39,12 @@ public class AttachmentPersistenceService {
     }
 
     @Transactional
-    public AttachmentResponse savePdf(UUID incidentId, String filename, byte[] content) {
+    public AttachmentResponse savePdf(UUID incidentId, UUID reportId, String filename, byte[] content) {
         lockIncident(incidentId);
         enforceCapacity(incidentId, 0L);
         Attachment attachment = new Attachment();
         attachment.setIncidentId(incidentId);
+        attachment.setReportId(reportId);
         attachment.setFilename(filename);
         attachment.setContentType("application/pdf");
         attachment.setSize((long) content.length);
@@ -64,8 +65,8 @@ public class AttachmentPersistenceService {
     }
 
     @Transactional
-    public AttachmentResponse saveCloudinaryImage(UUID incidentId, String publicId, String filename,
-                                                   ImageStorage.StoredImage image) {
+    public AttachmentResponse saveCloudinaryImage(UUID incidentId, UUID reportId, String publicId,
+                                                   String filename, ImageStorage.StoredImage image) {
         lockIncident(incidentId);
         LocalDateTime now = LocalDateTime.now();
         AttachmentUploadReservation reservation = reservationRepository
@@ -75,6 +76,7 @@ public class AttachmentPersistenceService {
 
         Attachment attachment = new Attachment();
         attachment.setIncidentId(incidentId);
+        attachment.setReportId(reportId);
         attachment.setFilename(filename);
         attachment.setContentType(image.getContentType());
         attachment.setSize(image.getBytes());

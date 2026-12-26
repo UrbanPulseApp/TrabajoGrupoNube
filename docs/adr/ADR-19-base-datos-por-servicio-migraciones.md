@@ -65,5 +65,15 @@
   - **Configuración externalizada:** credenciales y topología fuera del código.
 
 - **Notas (Notes):**
+  **Contenedores (Issue #109):** `audit-db` (`urbanpulse_audit`, puerto 5433 en el host) y `context-db` (`urbanpulse_context`, puerto 5434), PostgreSQL 16 con volumen propio. `docker/postgres/init-service-roles.sh` crea en el primer arranque el usuario propietario (`*_owner`, ejecuta las migraciones) y el de la aplicación (`*_app`, solo `CONNECT` y `USAGE`); cada servicio concede los permisos sobre sus tablas en sus propias migraciones. Las contraseñas vienen de `.env`.
+
   Registrado en la Issue #100. Decisión de origen: [D-ARQ-04](../design-docs/documento-diseno.md#d-arq-04-base-de-datos-por-servicio-y-gestión-del-esquema), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
   No se elige aún una herramienta de migraciones ni la topología de producción; deben validarse antes de implementar.
+
+- **Nota de implementación (Issue #110):**
+  - **Herramienta elegida: Flyway** para todos los servicios (monolito, contexto externo y auditoría), con la versión que gestiona Spring Boot 2.6 (Flyway 8.0). La propuso el microservicio de auditoría (#129) y se adopta para todo el sistema por coherencia. Se descarta Liquibase: su formato propio de *changesets* y su independencia del motor no aportan nada con un único motor (PostgreSQL), y obligaría al equipo a mantener dos herramientas.
+  - **Convención:** ficheros SQL planos `V<n>__descripcion.sql` en `src/main/resources/db/migration` de cada servicio, sin migraciones en Java ni sintaxis propia de la herramienta. Una migración fusionada en `main` no se modifica nunca: cada cambio de esquema va en una migración nueva.
+  - **Monolito:** `V1__baseline_schema.sql` reproduce exactamente el esquema que generaba Hibernate, incluidos los nombres de restricciones. `ddl-auto` pasa a `validate`. Las bases de desarrollo creadas antes de Flyway se adoptan como versión 1 sin ejecutar `V1` (`spring.flyway.baseline-on-migrate=true`); una base vacía ejecuta todas las migraciones. `clean` está deshabilitado fuera del perfil de test.
+  - **Microservicios:** las migraciones se ejecutan con el usuario propietario del esquema y la aplicación con un usuario de privilegios mínimos (`spring.flyway.user` distinto de `spring.datasource.username`).
+  - **Tests (ADR-14):** Flyway construye el esquema aislado de cada servicio desde la primera migración en cada ejecución.
+  - Flyway 8.0 avisa de que no está certificado para PostgreSQL 16; funciona con las migraciones actuales. Si apareciera una incompatibilidad, se valorará fijar una versión posterior compatible con Java 11.

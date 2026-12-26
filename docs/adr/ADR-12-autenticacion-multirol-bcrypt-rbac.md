@@ -12,6 +12,10 @@
   - **Semillas y administrador inicial:**
     - `DatabaseDataLoader` carga `data/initial-data.json` (un usuario por rol y algunas incidencias de Málaga) **solo si la tabla de usuarios está vacía**, cifrando cada contraseña con BCrypt antes de guardarla.
     - `BootstrapAdmin` crea un administrador a partir de `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` solo si se definen las dos variables; si falta una de ellas, el arranque falla.
+  - **Acceso rápido por rol (ampliación, Issue #148):** con `URBANPULSE_DEMO_LOGIN_ENABLED=true`, la pantalla de login permite entrar con una cuenta de prueba de cada rol sin escribir credenciales.
+    - Está **desactivado por defecto**. Desactivado, `DemoLoginController` y `DemoAccountService` no se registran y sus endpoints responden `404`.
+    - Usa la primera cuenta activa de cada rol de `initial-data.json`. Las que falten en una base de datos con usuarios se crean al arrancar, con una contraseña aleatoria que no se guarda en claro ni se escribe en el log.
+    - `POST /api/auth/demo-login` abre la misma sesión que el login normal (`SessionOpener`) y mantiene la protección CSRF.
 
 - **Estado (Status):** 
   Decidida e implementada.
@@ -25,6 +29,7 @@
 
 - **Restricciones (Constraints):** 
   - `initial-data.json` contiene contraseñas de prueba en claro y **solo sirve para desarrollo y pruebas**. `DatabaseDataLoader` lo carga siempre que la tabla de usuarios esté vacía. Es aceptable en el alcance actual: UrbanPulse es un proyecto académico que no se despliega en producción.
+  - El acceso rápido permite entrar como `ADMIN` sin contraseña: **no se debe activar en un despliegue accesible desde fuera**. El backend lo avisa en el log al arrancar.
   - Escalar horizontalmente obligaría a compartir las sesiones (por ejemplo, Spring Session con Redis o JDBC) o a migrar a tokens.
   - Cualquier endpoint nuevo debe tener su regla en `SecurityConfiguration` y su control de visibilidad por rol en React (`AuthContext`).
 
@@ -57,6 +62,7 @@
 
 - **Artefactos relacionados (Related artifacts):** 
   - `com.urbanpulse.config`: `SecurityConfiguration`, `PasswordConfig`, `BootstrapAdmin`, `DatabaseDataLoader`.
+  - `DemoLoginController`, `DemoAccountService`, `SessionOpener` y `frontend/src/components/auth/DemoLogin.jsx`.
   - `AuthController`, `UserService`, `AdminUserController` y `backend/src/main/resources/data/initial-data.json`.
   - `frontend/src/context/AuthContext.jsx` y `frontend/src/services/AuthService.js`.
   - `docs/api/acuerdo-api.md` (tabla de permisos por rol).
@@ -68,3 +74,4 @@
 - **Notas (Notes):** 
   Registrado en la Issue #54.
   Ampliada por ADR-37 (Issue #104): se añade el rol AUDITOR; la lista de cinco roles de la Decisión se conserva como registro histórico.
+  Ampliada en la Issue #148: acceso rápido por rol para desarrollo y demostraciones.

@@ -2,17 +2,14 @@ package com.urbanpulse.controller;
 
 import com.urbanpulse.dto.LoginRequest;
 import com.urbanpulse.dto.UserResponse;
+import com.urbanpulse.security.SessionOpener;
 import com.urbanpulse.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
-import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
@@ -27,17 +24,14 @@ import javax.validation.Valid;
 public class AuthController {
 
     private final AuthenticationManager authenticationManager;
-    private final SecurityContextRepository securityContextRepository;
-    private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
+    private final SessionOpener sessionOpener;
     private final UserService userService;
 
     public AuthController(AuthenticationManager authenticationManager,
-                          SecurityContextRepository securityContextRepository,
-                          SessionAuthenticationStrategy sessionAuthenticationStrategy,
+                          SessionOpener sessionOpener,
                           UserService userService) {
         this.authenticationManager = authenticationManager;
-        this.securityContextRepository = securityContextRepository;
-        this.sessionAuthenticationStrategy = sessionAuthenticationStrategy;
+        this.sessionOpener = sessionOpener;
         this.userService = userService;
     }
 
@@ -62,12 +56,7 @@ public class AuthController {
                               HttpServletResponse servletResponse) {
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getEmail().trim(), request.getPassword()));
-        servletRequest.getSession(true);
-        sessionAuthenticationStrategy.onAuthentication(authentication, servletRequest, servletResponse);
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(authentication);
-        SecurityContextHolder.setContext(context);
-        securityContextRepository.saveContext(context, servletRequest, servletResponse);
+        sessionOpener.open(authentication, servletRequest, servletResponse);
         return userService.findResponseByEmail(authentication.getName());
     }
 

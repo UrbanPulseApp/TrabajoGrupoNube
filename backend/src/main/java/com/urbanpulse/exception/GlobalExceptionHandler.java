@@ -1,6 +1,7 @@
 package com.urbanpulse.exception;
 
 import com.urbanpulse.dto.ApiError;
+import com.urbanpulse.tracing.RequestId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -16,6 +17,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import com.urbanpulse.security.token.TokenIssuingUnavailableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -51,6 +54,24 @@ public class GlobalExceptionHandler {
                 "El correo o la contraseña no son válidos.", request, null);
     }
 
+    // Authorization decided inside a controller (e.g. a role that cannot obtain an access token).
+    // Same body as the 403 of SecurityConfiguration; without it the catch-all would answer 500.
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException ex,
+                                                       HttpServletRequest request) {
+        return build(HttpStatus.FORBIDDEN, "FORBIDDEN", "Insufficient permissions",
+                "Tu cuenta no tiene permiso para esta operación.", request, null);
+    }
+
+    // No JWT signing key configured: the rest of the monolith keeps working (ADR-17).
+    @ExceptionHandler(TokenIssuingUnavailableException.class)
+    public ResponseEntity<ApiError> handleTokenIssuingUnavailable(TokenIssuingUnavailableException ex,
+                                                                  HttpServletRequest request) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "TOKEN_ISSUING_UNAVAILABLE",
+                "Access tokens unavailable",
+                "Ahora mismo no se puede acceder a este servicio. Inténtalo más tarde.", request, null);
+    }
+
     @ExceptionHandler(EmailAlreadyExistsException.class)
     public ResponseEntity<ApiError> handleDuplicateEmail(EmailAlreadyExistsException ex,
                                                          HttpServletRequest request) {
@@ -71,6 +92,13 @@ public class GlobalExceptionHandler {
                                                             HttpServletRequest request) {
         return build(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_TRANSITION",
                 "Invalid state transition", ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(ReportTargetNotEligibleException.class)
+    public ResponseEntity<ApiError> handleReportTargetNotEligible(ReportTargetNotEligibleException ex,
+                                                                  HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, "REPORT_TARGET_NOT_ELIGIBLE",
+                "Report target not eligible", ex.getMessage(), request, null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -136,8 +164,9 @@ public class GlobalExceptionHandler {
     private ResponseEntity<ApiError> build(HttpStatus status, String code, String title,
                                            String detail, HttpServletRequest request,
                                            List<ApiError.FieldError> errors) {
-        // 1. Generar un único ID de petición para mantener la coherencia
-        String requestId = ApiError.newRequestId();
+        // 1. Reuse the X-Request-ID resolved by RequestIdFilter for this request (ADR-21),
+        //    so ApiError.requestId matches the response header.
+        String requestId = RequestId.from(request);
 
         ApiError error = new ApiError();
         error.setType("https://api.urbanpulse.com/problems/" + code.toLowerCase());
@@ -149,9 +178,12 @@ public class GlobalExceptionHandler {
         error.setRequestId(requestId);
         error.setErrors(errors);
 
-        // 2. Crear las cabeceras HTTP e incluir X-Request-ID (Requisito de aceptación)
+        // 2. The filter already set X-Request-ID on the response; add it here only when the
+        //    filter did not run (e.g. unit tests without filters), to avoid a duplicate header.
         HttpHeaders headers = new HttpHeaders();
-        headers.add("X-Request-ID", requestId);
+        if (request.getAttribute(RequestId.ATTRIBUTE) == null) {
+            headers.set(RequestId.HEADER, requestId);
+        }
 
         // 3. Devolver la respuesta HTTP con status, cabeceras y cuerpo JSON
         return ResponseEntity.status(status).headers(headers).body(error);

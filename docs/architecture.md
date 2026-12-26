@@ -17,6 +17,7 @@ UrbanPulse evoluciona de un monolito modular a un **monolito más microservicios
 | **API REST Backend** | Java 11 + Spring Boot | Exposición de endpoints REST, validaciones y lógica de negocio. |
 | **Lógica de negocio** | Servicios (`*Service`) | Reglas de dominio: ciclo de vida de incidencias, asignaciones, evidencias, notificaciones y analítica. |
 | **Capa de Persistencia** | Spring Data JPA / Hibernate | Mapeo objeto-relacional y consultas a la base de datos. |
+| **Migraciones** | Flyway | Esquema definido por migraciones SQL versionadas (`db/migration`); Hibernate solo lo valida ([ADR-19](adr/ADR-19-base-datos-por-servicio-migraciones.md)). |
 | **Base de Datos** | PostgreSQL 16 | Persistencia relacional de usuarios, incidencias, asignaciones, adjuntos, notificaciones y roles. |
 | **Seguridad** | Spring Security | Autenticación, autorización por rol, contraseñas con BCrypt, sesiones `HttpOnly` y protección CSRF ([ADR-12](adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)); identificadores `UUID` opacos contra IDOR ([ADR-10](adr/ADR-10-estandarizacion-identificadores-uuid-idor.md)). |
 | **Documentación de la API** | springdoc-openapi (OpenAPI 3 / Swagger UI) | Genera y expone la especificación OpenAPI del contrato REST. |
@@ -33,7 +34,7 @@ El backend sigue una separación clara por responsabilidades:
 - **`controller`** — exponen los endpoints REST y delegan en los servicios.
 - **`service`** — contienen la lógica de negocio y orquestan las operaciones.
 - **`repository`** — acceden a la base de datos mediante Spring Data JPA.
-- **`entity`** — entidades de persistencia del dominio (`Incident`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
+- **`entity`** — entidades de persistencia del dominio (`Incident`, `Report`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
 - **`dto`** — objetos de transferencia que desacoplan la API de las entidades.
 - **`exception`** — manejo centralizado de errores mediante `@RestControllerAdvice` y el DTO `ApiError`.
 - **`external`** — integraciones con fuentes externas mediante el patrón Adapter.
@@ -50,15 +51,15 @@ Siguen una **degradación controlada**: si una fuente externa falla o no está d
 
 ## Arquitectura de la iteración 2
 
-El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, solo está implementado el almacenamiento de imágenes en Cloudinary; el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
+El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, están implementados el almacenamiento de imágenes en Cloudinary, la emisión de tokens del monolito y los reportes ciudadanos con su alta (`POST /api/reports`); el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 
 | Elemento | Responsabilidad | Datos propios | Decisiones |
 |-|-|-|-|
 | **Monolito (núcleo)** | Dominio de incidencias, reportes ciudadanos, usuarios y sesión. Emite los tokens y publica los eventos de dominio. | PostgreSQL actual, con la tabla de salida `outbox_events` | [ADR-02](adr/ADR-02-uso-springboot-api-rest-backend.md), [ADR-25](adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md) y [ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md) |
 | **Microservicio de contexto externo (F4)** | Extrae y normaliza datos de Open Data Málaga y AEMET y los sirve al monolito. | PostgreSQL propio | [ADR-28](adr/ADR-28-datasets-open-data-malaga.md) a [ADR-33](adr/ADR-33-degradacion-controlada-contexto-externo.md) |
 | **Microservicio de auditoría (F5)** | Recibe los eventos y ofrece su consulta a `AUDITOR` y `ADMIN`. | PostgreSQL propio, de solo inserción | [ADR-34](adr/ADR-34-catalogo-esquema-eventos-auditoria.md) a [ADR-37](adr/ADR-37-rol-auditor-autorizacion-microservicio.md) |
-| **Broker** | Entrega durable de los eventos del monolito a la auditoría. Tecnología por acordar en [#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109). | Colas persistentes | [ADR-16](adr/ADR-16-estilo-comunicacion-servicios.md) |
-| **Proxy de entrada** | Enruta por prefijo las peticiones del frontend, sin lógica de negocio. Tecnología por acordar en [#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109). | Ninguno | [ADR-18](adr/ADR-18-proxy-entrada-servicios.md) |
+| **Broker** | Entrega durable de los eventos del monolito a la auditoría. **RabbitMQ 4** ([#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109)). | Colas persistentes | [ADR-16](adr/ADR-16-estilo-comunicacion-servicios.md) |
+| **Proxy de entrada** | Enruta por prefijo las peticiones del frontend, sin lógica de negocio, y sirve la SPA. **Nginx** ([#109](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/109)). | Ninguno | [ADR-18](adr/ADR-18-proxy-entrada-servicios.md) |
 
 Reglas comunes a todos los servicios:
 

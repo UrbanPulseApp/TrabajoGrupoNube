@@ -3,6 +3,7 @@ package com.urbanpulse.service;
 import com.urbanpulse.exception.ImageStorageUnavailableException;
 import com.urbanpulse.repository.AttachmentRepository;
 import com.urbanpulse.repository.IncidentRepository;
+import com.urbanpulse.repository.ReportRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -37,7 +38,7 @@ class AttachmentServiceUploadLimitsTest {
         imageStorage = mock(ImageStorage.class);
         when(imageStorageProvider.getIfAvailable()).thenReturn(imageStorage);
         attachmentService = new AttachmentService(attachmentRepository, incidentRepository,
-                imageStorageProvider, reservationService, persistenceService, "uploads/attachments");
+                mock(ReportRepository.class), mock(CurrentUserProvider.class), imageStorageProvider, reservationService, persistenceService, "uploads/attachments");
     }
 
     @Test
@@ -46,7 +47,7 @@ class AttachmentServiceUploadLimitsTest {
         MockMultipartFile file = new MockMultipartFile("file", "large.jpg", "image/jpeg", content);
 
         assertThrows(IllegalArgumentException.class,
-                () -> attachmentService.upload(UUID.randomUUID(), file));
+                () -> attachmentService.upload(UUID.randomUUID(), null, file));
 
         verify(reservationService, never()).reserve(any(), any());
         verify(imageStorage, never()).upload(any(), any(), any());
@@ -58,7 +59,7 @@ class AttachmentServiceUploadLimitsTest {
                 new byte[] {'G', 'I', 'F', '8', '9', 'a'});
 
         assertThrows(IllegalArgumentException.class,
-                () -> attachmentService.upload(UUID.randomUUID(), file));
+                () -> attachmentService.upload(UUID.randomUUID(), null, file));
 
         verify(reservationService, never()).reserve(any(), any());
         verify(imageStorage, never()).upload(any(), any(), any());
@@ -73,9 +74,9 @@ class AttachmentServiceUploadLimitsTest {
                 .when(reservationService).reserve(any(), any());
 
         assertThrows(IllegalArgumentException.class,
-                () -> attachmentService.upload(incidentId, file));
+                () -> attachmentService.upload(incidentId, null, file));
 
         verify(imageStorage, never()).upload(any(), any(), any());
-        verify(persistenceService, never()).saveCloudinaryImage(any(), any(), any(), any());
+        verify(persistenceService, never()).saveCloudinaryImage(any(), any(), any(), any(), any());
     }
 }

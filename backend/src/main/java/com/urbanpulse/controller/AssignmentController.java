@@ -5,11 +5,11 @@ import com.urbanpulse.dto.CreateAssignmentRequest;
 import com.urbanpulse.dto.UpdateAssignmentStatusRequest;
 import com.urbanpulse.service.AssignmentService;
 import javax.validation.Valid;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -36,13 +36,11 @@ public class AssignmentController {
     }
 
     @GetMapping
-    public ResponseEntity<List<AssignmentResponse>> getAssignments(
-            @PathVariable UUID incidentId) {
-
-        List<AssignmentResponse> response =
-                assignmentService.getByIncident(incidentId);
-
-        return ResponseEntity.ok(response);
+    public ResponseEntity<Page<AssignmentResponse>> getAssignments(
+            @PathVariable UUID incidentId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(assignmentService.getByIncident(incidentId, page, size));
     }
 
     @PatchMapping("/{assignmentId}")

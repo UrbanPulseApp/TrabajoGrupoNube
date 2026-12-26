@@ -11,6 +11,11 @@ export async function getCsrfToken() {
   return csrfToken;
 }
 
+// Logging out deletes the XSRF-TOKEN cookie, so the token kept here is no longer valid.
+export function clearCsrfToken() {
+  csrfToken = null;
+}
+
 export async function apiFetch(url, options = {}) {
   const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers || {});
@@ -22,5 +27,6 @@ export async function apiFetch(url, options = {}) {
 
 export async function responseError(response, fallback) {
   const data = await response.json().catch(() => null);
-  return new Error(data?.detail || data?.message || fallback);
+  // `code` is the stable error code of the API (ApiError), for screens that react to one in particular.
+  return Object.assign(new Error(data?.detail || data?.message || fallback), { status: response.status, code: data?.code });
 }

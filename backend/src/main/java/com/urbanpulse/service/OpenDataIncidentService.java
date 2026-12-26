@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,9 +27,52 @@ public class OpenDataIncidentService {
     private static final double GECOR_MALAGA_LATITUDE_OFFSET = 0.4;
 
     /**
-     * Devuelve la respuesta estructurada de Open Data para la API REST (OpenDataIncidentController).
+     * Upper bound of points per response (ADR-20). The historic map is a spatial query, like
+     * GET /api/incidents/map (ADR-24): it is not paginated, it is capped and reports truncation.
      */
-    public OpenDataIncidentsResponse getIncidents() {
+    public static final int MAX_LIMIT = 5000;
+
+    // The CSV ships inside the application and never changes while it runs: parse it once.
+    private volatile Dataset dataset;
+
+    /**
+     * Devuelve como mucho {@code limit} expedientes, en el orden del fichero (identificador
+     * GECOR-año-fila), con el total disponible y si la respuesta se ha recortado.
+     */
+    public OpenDataIncidentsResponse getIncidents(int limit) {
+        if (limit < 1 || limit > MAX_LIMIT) {
+            throw new IllegalArgumentException("limit debe estar entre 1 y " + MAX_LIMIT);
+        }
+        Dataset current = dataset();
+        List<OpenDataIncidentResponse> all = current.incidents;
+        boolean truncated = all.size() > limit;
+        List<OpenDataIncidentResponse> items = truncated ? all.subList(0, limit) : all;
+
+        return new OpenDataIncidentsResponse(
+                new ArrayList<>(items),
+                new ArrayList<>(current.yearsIncluded),
+                new ArrayList<>(current.unavailableYears),
+                current.loadedAt,
+                all.size(),
+                truncated
+        );
+    }
+
+    private Dataset dataset() {
+        Dataset current = dataset;
+        if (current != null) return current;
+        synchronized (this) {
+            if (dataset == null) {
+                Dataset loaded = loadDataset();
+                // Keep retrying on the next request if nothing could be read.
+                if (loaded.yearsIncluded.isEmpty()) return loaded;
+                dataset = loaded;
+            }
+            return dataset;
+        }
+    }
+
+    private Dataset loadDataset() {
         List<OpenDataIncidentResponse> allIncidents = new ArrayList<>();
         List<Integer> yearsIncluded = new ArrayList<>();
         List<Integer> unavailableYears = new ArrayList<>();
@@ -42,15 +86,22 @@ public class OpenDataIncidentService {
                 unavailableYears.add(year);
             }
         }
+        return new Dataset(allIncidents, yearsIncluded, unavailableYears, Instant.now());
+    }
 
-        return new OpenDataIncidentsResponse(
-                allIncidents,
-                yearsIncluded,
-                unavailableYears,
-                Instant.now(),
-                allIncidents.size(),
-                false
-        );
+    private static final class Dataset {
+        private final List<OpenDataIncidentResponse> incidents;
+        private final List<Integer> yearsIncluded;
+        private final List<Integer> unavailableYears;
+        private final Instant loadedAt;
+
+        private Dataset(List<OpenDataIncidentResponse> incidents, List<Integer> yearsIncluded,
+                        List<Integer> unavailableYears, Instant loadedAt) {
+            this.incidents = Collections.unmodifiableList(incidents);
+            this.yearsIncluded = Collections.unmodifiableList(yearsIncluded);
+            this.unavailableYears = Collections.unmodifiableList(unavailableYears);
+            this.loadedAt = loadedAt;
+        }
     }
 
     /**

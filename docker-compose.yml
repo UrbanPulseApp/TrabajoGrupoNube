@@ -1,26 +1,240 @@
+# UrbanPulse local environment, iteration 2: monolith + microservices (D-ARQ-05, ADR-19).
+#
+# Profiles (risk R-6: start only what you need):
+#   (none)          postgres                     -> `docker compose up -d`, as before: the monolith
+#                                                   runs from the IDE or with mvn spring-boot:run
+#   app             backend + proxy (SPA + API)  -> http://localhost:8000
+#   audit           audit-db + rabbitmq + audit-service (F5)
+#   context         context-db + context-service (F4)
+#   full            all of the above
+#   observability   prometheus + grafana (k6 load tests, ADR-13)
+#
+#   docker compose --profile app up -d --build
+#   docker compose --profile full up -d --build
+#
+# Configuration comes from the root .env (see .env.example); the defaults below are only for
+# local development. Containers talk to each other by Compose service name (backend, audit-db,
+# rabbitmq...), never by localhost. See docs/development.md §2.6 and docs/deployment.md.
+
 services:
+  # ---------------------------------------------------------------- monolith
   postgres:
     image: postgres:16-alpine
     container_name: urbanpulse-postgres
     restart: unless-stopped
-
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-urbanpulse}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
-
     volumes:
       - postgres_data:/var/lib/postgresql/data
-
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-urbanpulse}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  backend:
+    profiles: ["app", "full"]
+    build:
+      context: ./backend
+      dockerfile: ../docker/spring-boot.Dockerfile
+    image: urbanpulse/backend:local
+    restart: unless-stopped
+    environment:
+      # Explicit values: the root .env points to localhost, which inside a container is the
+      # container itself, so the database is reached by its service name.
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-urbanpulse}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      ATTACHMENTS_DIRECTORY: /app/uploads/attachments
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      # Login by role without a password, only for development and demos (ADR-12).
+      URBANPULSE_DEMO_LOGIN_ENABLED: ${URBANPULSE_DEMO_LOGIN_ENABLED:-false}
+      URBANPULSE_ADMIN_EMAIL: ${URBANPULSE_ADMIN_EMAIL:-}
+      URBANPULSE_ADMIN_PASSWORD: ${URBANPULSE_ADMIN_PASSWORD:-}
+      REPORT_GROUPING_RADIUS_METERS: ${REPORT_GROUPING_RADIUS_METERS:-50}
+      # Ready for the F4 client (#127) and the outbox publisher (#115).
+      CONTEXT_SERVICE_URL: http://context-service:8083
+      RABBIT_HOST: rabbitmq
+      RABBIT_PORT: 5672
+      RABBIT_USER: ${RABBIT_USER:-urbanpulse}
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:-urbanpulse}
+    volumes:
+      - backend_uploads:/app/uploads
+    # Not published on the host: the browser goes through the proxy (ADR-18).
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # No depends_on on context-service or rabbitmq: the monolith must start and work without
+    # them (controlled degradation, ADR-33 and ADR-35; RA3).
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # ---------------------------------------------------------------- entry proxy (ADR-18)
+  proxy:
+    profiles: ["app", "full"]
+    build:
+      context: ./frontend
+      dockerfile: ../docker/proxy/Dockerfile
+    image: urbanpulse/proxy:local
+    restart: unless-stopped
+    ports:
+      - "${PROXY_PORT:-8000}:80"
+    volumes:
+      - ./docker/proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/proxy-health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------- broker (ADR-16, ADR-35)
+  rabbitmq:
+    image: rabbitmq:4-management
+    profiles: ["audit", "full"]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBIT_USER:-urbanpulse}
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-urbanpulse}
+    ports:
+      # AMQP for services started from the IDE, and the management console.
+      - "127.0.0.1:${RABBIT_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBIT_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      # Durable queues and persistent messages survive a restart of the container.
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # ---------------------------------------------------------------- audit, F5 (ADR-36)
+  audit-db:
+    image: postgres:16-alpine
+    profiles: ["audit", "full"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: urbanpulse_audit
+      POSTGRES_USER: ${AUDIT_DB_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${AUDIT_DB_ADMIN_PASSWORD:-postgres}
+      SERVICE_DB_OWNER: audit_owner
+      SERVICE_DB_OWNER_PASSWORD: ${AUDIT_DB_OWNER_PASSWORD:-audit_owner}
+      SERVICE_DB_APP: audit_app
+      SERVICE_DB_APP_PASSWORD: ${AUDIT_DB_PASSWORD:-audit_app}
+    ports:
+      - "127.0.0.1:${AUDIT_DB_PORT:-5433}:5432"
+    volumes:
+      - audit_db_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-service-roles.sh:/docker-entrypoint-initdb.d/init-service-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AUDIT_DB_ADMIN_USER:-postgres} -d urbanpulse_audit"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  audit-service:
+    profiles: ["audit", "full"]
+    build:
+      context: ./audit-service
+      dockerfile: ../docker/spring-boot.Dockerfile
+    image: urbanpulse/audit-service:local
+    restart: unless-stopped
+    environment:
+      PORT: 8082
+      AUDIT_DB_URL: jdbc:postgresql://audit-db:5432/urbanpulse_audit
+      AUDIT_DB_USER: audit_app
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:-audit_app}
+      AUDIT_DB_OWNER_USER: audit_owner
+      AUDIT_DB_OWNER_PASSWORD: ${AUDIT_DB_OWNER_PASSWORD:-audit_owner}
+      RABBIT_HOST: rabbitmq
+      RABBIT_PORT: 5672
+      RABBIT_USER: ${RABBIT_USER:-urbanpulse}
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:-urbanpulse}
+    expose:
+      - "8082"
+    depends_on:
+      audit-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      # Requires /actuator/health to be public in the service, as in the monolith.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # ---------------------------------------------------------------- external context, F4 (ADR-30)
+  context-db:
+    # Plain PostgreSQL 16. PostGIS is still a candidate (ADR-30); adopting it only means changing
+    # this image to postgis/postgis:16-3.5-alpine.
+    image: postgres:16-alpine
+    profiles: ["context", "full"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: urbanpulse_context
+      POSTGRES_USER: ${CONTEXT_DB_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${CONTEXT_DB_ADMIN_PASSWORD:-postgres}
+      SERVICE_DB_OWNER: context_owner
+      SERVICE_DB_OWNER_PASSWORD: ${CONTEXT_DB_OWNER_PASSWORD:-context_owner}
+      SERVICE_DB_APP: context_app
+      SERVICE_DB_APP_PASSWORD: ${CONTEXT_DB_PASSWORD:-context_app}
+    ports:
+      - "127.0.0.1:${CONTEXT_DB_PORT:-5434}:5432"
+    volumes:
+      - context_db_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-service-roles.sh:/docker-entrypoint-initdb.d/init-service-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CONTEXT_DB_ADMIN_USER:-postgres} -d urbanpulse_context"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  context-service:
+    profiles: ["context", "full"]
+    build:
+      context: ./context-service
+      dockerfile: ../docker/spring-boot.Dockerfile
+    image: urbanpulse/context-service:local
+    restart: unless-stopped
+    environment:
+      PORT: 8083
+      CONTEXT_DB_URL: jdbc:postgresql://context-db:5432/urbanpulse_context
+      CONTEXT_DB_USER: context_app
+      CONTEXT_DB_PASSWORD: ${CONTEXT_DB_PASSWORD:-context_app}
+      CONTEXT_DB_OWNER_USER: context_owner
+      CONTEXT_DB_OWNER_PASSWORD: ${CONTEXT_DB_OWNER_PASSWORD:-context_owner}
+    # Internal only: the browser never calls F4 and the proxy does not route to it (ADR-18, ADR-31).
+    expose:
+      - "8083"
+    depends_on:
+      context-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # ---------------------------------------------------------------- observability (ADR-13)
   prometheus:
     image: prom/prometheus:v3.16.0
     profiles: ["observability"]
@@ -49,5 +263,9 @@ services:
 
 volumes:
   postgres_data:
+  backend_uploads:
+  rabbitmq_data:
+  audit_db_data:
+  context_db_data:
   prometheus_data:
   grafana_data:

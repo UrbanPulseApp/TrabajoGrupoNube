@@ -2,14 +2,17 @@ package com.urbanpulse.service;
 
 import com.urbanpulse.dto.AttachmentResponse;
 import com.urbanpulse.entity.Attachment;
+import com.urbanpulse.entity.Report;
 import com.urbanpulse.exception.ImageStorageUnavailableException;
 import com.urbanpulse.exception.ResourceNotFoundException;
 import com.urbanpulse.repository.AttachmentRepository;
 import com.urbanpulse.repository.IncidentRepository;
+import com.urbanpulse.repository.ReportRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -32,6 +35,8 @@ public class AttachmentService {
 
     private final AttachmentRepository attachmentRepository;
     private final IncidentRepository incidentRepository;
+    private final ReportRepository reportRepository;
+    private final CurrentUserProvider currentUserProvider;
     private final ObjectProvider<ImageStorage> imageStorageProvider;
     private final AttachmentUploadReservationService reservationService;
     private final AttachmentPersistenceService persistenceService;
@@ -39,19 +44,26 @@ public class AttachmentService {
 
     public AttachmentService(AttachmentRepository attachmentRepository,
                              IncidentRepository incidentRepository,
+                             ReportRepository reportRepository,
+                             CurrentUserProvider currentUserProvider,
                              ObjectProvider<ImageStorage> imageStorageProvider,
                              AttachmentUploadReservationService reservationService,
                              AttachmentPersistenceService persistenceService,
                              @Value("${urbanpulse.attachments.directory:uploads/attachments}") String directory) {
         this.attachmentRepository = attachmentRepository;
         this.incidentRepository = incidentRepository;
+        this.reportRepository = reportRepository;
+        this.currentUserProvider = currentUserProvider;
         this.imageStorageProvider = imageStorageProvider;
         this.reservationService = reservationService;
         this.persistenceService = persistenceService;
         this.storageDirectory = Paths.get(directory).toAbsolutePath().normalize();
     }
 
-    public AttachmentResponse upload(UUID incidentId, MultipartFile file) {
+    /**
+     * @param reportId report the file belongs to, or null when it is added to the incident itself
+     */
+    public AttachmentResponse upload(UUID incidentId, UUID reportId, MultipartFile file) {
         if (file == null || file.isEmpty()) throw new IllegalArgumentException("Selecciona un archivo no vacío");
         if (file.getSize() > MAX_SIZE) throw new IllegalArgumentException("El archivo supera el máximo de 10 MB");
 
@@ -72,19 +84,34 @@ public class AttachmentService {
         }
 
         String filename = cleanFilename(file.getOriginalFilename());
-        if ("application/pdf".equals(detectedType)) {
-            return persistenceService.savePdf(incidentId, filename, content);
+        if (reportId != null) {
+            checkOwnReport(incidentId, reportId);
         }
-        return uploadImage(incidentId, filename, content);
+        if ("application/pdf".equals(detectedType)) {
+            return persistenceService.savePdf(incidentId, reportId, filename, content);
+        }
+        return uploadImage(incidentId, reportId, filename, content);
     }
 
-    private AttachmentResponse uploadImage(UUID incidentId, String filename, byte[] content) {
+    // Only the author of a report can add files to it.
+    private void checkOwnReport(UUID incidentId, UUID reportId) {
+        Report report = reportRepository.findByIdAndIncident_Id(reportId, incidentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Reporte no encontrado: " + reportId));
+        boolean isAuthor = currentUserProvider.getCurrentUserId()
+                .filter(userId -> userId.equals(report.getReporterId()))
+                .isPresent();
+        if (!isAuthor) {
+            throw new AccessDeniedException("Only the author of the report can attach files to it");
+        }
+    }
+
+    private AttachmentResponse uploadImage(UUID incidentId, UUID reportId, String filename, byte[] content) {
         ImageStorage imageStorage = getImageStorage();
         String publicId = "urbanpulse/incidents/" + incidentId + "/" + UUID.randomUUID();
         reservationService.reserve(incidentId, publicId);
         try {
             ImageStorage.StoredImage image = imageStorage.upload(incidentId, publicId, content);
-            return persistenceService.saveCloudinaryImage(incidentId, publicId, filename, image);
+            return persistenceService.saveCloudinaryImage(incidentId, reportId, publicId, filename, image);
         } catch (RuntimeException uploadOrDatabaseFailure) {
             try {
                 imageStorage.delete(publicId);

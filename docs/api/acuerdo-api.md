@@ -14,6 +14,7 @@ La API entrega JSON, utiliza DTOs y responde con el formato común `ApiError`. L
 
 * Todas las rutas cuelgan del prefijo **`/api`** (p. ej. `/api/incidents`).
 * Representan recursos mediante sustantivos en plural; la operación la indica el método HTTP.
+* Las rutas no terminan en `/`: `/api/incidents/` no equivale a `/api/incidents` y responde como una ruta inexistente. Las reglas de permisos se definen sobre la ruta exacta.
 * Un cambio compatible (añadir un campo opcional o un endpoint nuevo) no rompe a los clientes existentes y no requiere revisar el contrato.
 * Un cambio incompatible (renombrar o eliminar campos, cambiar tipos o reglas de validación) obliga a revisar y actualizar este contrato.
 
@@ -24,12 +25,62 @@ La API entrega JSON, utiliza DTOs y responde con el formato común `ApiError`. L
 |---|---|---|
 | `GET /api/auth/csrf` | Público | Obtiene el token que debe enviarse como `X-XSRF-TOKEN` en operaciones de escritura. |
 | `POST /api/auth/login` | Público (sin CSRF) | Inicia sesión con correo y contraseña y devuelve el perfil sin contraseña. |
+| `GET /api/auth/demo-accounts` | Público, solo con el acceso rápido activado | Roles disponibles en el acceso rápido (ver más abajo). |
+| `POST /api/auth/demo-login` | Público + CSRF, solo con el acceso rápido activado | Inicia sesión con la cuenta de prueba de un rol y devuelve el perfil sin contraseña. |
 | `GET /api/auth/me` | Sesión iniciada | Devuelve el perfil de la sesión actual. |
 | `POST /api/auth/logout` | Sesión iniciada (sin CSRF) | Cierra la sesión, invalida la sesión y borra las cookies `JSESSIONID` y `XSRF-TOKEN`. Devuelve `204`. |
 | `POST /api/users` | Público + CSRF | Registra una cuenta ciudadana con identificador `UUID`. El cliente no puede elegir su rol. |
 | `POST /api/admin/users` | `ADMIN` + CSRF | Crea cuentas con rol municipal. |
+| `POST /api/auth/tokens` | Sesión iniciada + CSRF | Emite un token de acceso de 5 minutos para un microservicio (ver más abajo). |
 
 Las contraseñas se guardan con **BCrypt**. La cookie de sesión es **`HttpOnly`**; la cookie `XSRF-TOKEN` permite al frontend adjuntar el token CSRF. El primer administrador se crea al iniciar el backend cuando están definidas `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD`. No se usan credenciales predeterminadas.
+
+### Acceso rápido por rol (solo desarrollo o demostraciones)
+
+Permite entrar con una cuenta de prueba de cada rol sin escribir credenciales ([ADR-12](../adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md), [#148](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/148)). Está **desactivado por defecto** y se activa con `URBANPULSE_DEMO_LOGIN_ENABLED=true`. **No lo actives en un despliegue accesible desde fuera**: permite entrar como `ADMIN` sin contraseña.
+
+```
+GET /api/auth/demo-accounts
+
+HTTP/1.1 200 OK
+[ { "role": "CITIZEN" }, { "role": "OPERATOR" }, { "role": "TECHNICIAN" }, { "role": "ADMIN" }, { "role": "ANALYST" }, { "role": "AUDITOR" } ]
+
+POST /api/auth/demo-login
+{ "role": "AUDITOR" }
+```
+
+* `POST /api/auth/demo-login` abre la misma sesión que `POST /api/auth/login` y devuelve el mismo `UserResponse`.
+* La cuenta de cada rol es la primera cuenta activa de ese rol en `initial-data.json`. Solo se ofrece si en la base de datos sigue activa y con ese rol.
+* **Errores:** rol no válido → `400`; sin rol → `422` (validación); rol sin cuenta disponible → `404`; sin token CSRF → `403`.
+* **Desactivado:** los dos endpoints no existen y responden `404` (el `POST` sin token CSRF responde `403`, como cualquier otra escritura).
+
+### Tokens de acceso para los microservicios
+
+Los microservicios no aceptan la cookie de sesión. La SPA cambia su sesión por un **JWT RS256 de 5 minutos** para una audiencia concreta ([ADR-17](../adr/ADR-17-autenticacion-entre-servicios.md), [#111](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/111)) y lo envía como `Authorization: Bearer <token>`.
+
+```
+POST /api/auth/tokens
+{ "audience": "urbanpulse-audit" }
+
+HTTP/1.1 200 OK
+Cache-Control: no-store
+{
+  "accessToken": "eyJ...",
+  "tokenType": "Bearer",
+  "expiresIn": 300,
+  "expiresAt": "2026-12-18T10:05:00Z",
+  "audience": "urbanpulse-audit"
+}
+```
+
+| Audiencia | Quién la obtiene | Servicio que la acepta |
+|---|---|---|
+| `urbanpulse-audit` | `AUDITOR`, `ADMIN` | Auditoría (F5), `/api/audit/**` |
+| `urbanpulse-context` | Nunca un usuario: solo el monolito, como identidad técnica (`scope=context:read`) | Contexto externo (F4) |
+
+* **Errores:** audiencia vacía → `422` (validación); audiencia desconocida → `400`; rol sin permiso para esa audiencia → `403 FORBIDDEN`; sin sesión → `401`; monolito sin clave de firma configurada → `503 TOKEN_ISSUING_UNAVAILABLE`.
+* **Contenido:** `iss=urbanpulse-monolith`, `aud`, `sub` (UUID del usuario), `role`, `iat`, `exp` y `jti`. No incluye correo ni nombre.
+* **Uso en el frontend:** el token se guarda solo en memoria (nunca en `localStorage`), se pide otro cuando faltan menos de 30 s para que caduque y se borra al cerrar sesión. No hay token de refresco: si el microservicio responde `401`, se pide uno nuevo una vez.
 
 Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AUDITOR`. `AUDITOR` no tiene permisos de escritura en el monolito y consulta la auditoría en el microservicio de auditoría ([ADR-37](../adr/ADR-37-rol-auditor-autorizacion-microservicio.md)). El registro público siempre crea `CITIZEN`; solo `ADMIN` puede asignar otros roles ([ADR-12](../adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)).
 
@@ -38,45 +89,93 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Operación | Permiso |
 |---|---|
 | Listar/consultar incidencias, mapa, contexto urbano, duplicados, historial y descargar evidencias | Público |
-| Registrar incidencias y subir evidencias | `CITIZEN`, `OPERATOR`, `ADMIN` |
+| Enviar reportes, registrar incidencias y subir evidencias | `CITIZEN`, `OPERATOR`, `ADMIN` |
 | Cambiar estado de una incidencia | `OPERATOR`, `ADMIN` |
 | Crear asignaciones | `OPERATOR`, `ADMIN` |
+| Listar los técnicos activos (`GET /api/technicians`) | `OPERATOR`, `ADMIN` |
 | Listar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Cerrar o cancelar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Consultar indicadores analíticos y métricas territoriales | `OPERATOR`, `ADMIN`, `ANALYST` |
 | Consultar la auditoría (`/api/audit/**`, microservicio de auditoría, #129) | `AUDITOR`, `ADMIN` |
+| Obtener un token de acceso para la auditoría (`POST /api/auth/tokens`) | `AUDITOR`, `ADMIN` |
+| Consultar el microservicio de contexto externo (F4) | Solo el monolito (identidad técnica, `scope=context:read`) |
 | Crear cuentas con roles municipales | `ADMIN` |
 | Consultar notificaciones | Sesión iniciada (cualquier rol) |
 | Crear y marcar notificaciones | `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` |
 
-Las respuestas públicas no incluyen correos, contraseñas ni el identificador del reportero. La asociación de incidencias a cuentas ciudadanas y la vista de “mis incidencias” todavía no está modelada.
+Las respuestas públicas no incluyen correos, contraseñas ni el identificador del reportero. Cada reporte guarda quién lo envía ([ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md)), pero el público solo ve cuántas personas han reportado (`reportCount`). La consulta de los reportes propios y de los de una incidencia llega con [#119](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/119).
 
 ## 4. Incidencias (`/api/incidents`)
 
 | Método y ruta | Función |
 |---|---|
-| `POST /api/incidents` | Registra una incidencia en `REPORTED`, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
-| `GET /api/incidents` | Lista con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. |
+| `POST /api/incidents` | **Obsoleto:** usa `POST /api/reports`. Registra una incidencia en `REPORTED` con su reporte original, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
+| `GET /api/incidents` | Lista paginada (§13.2) con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. |
 | `GET /api/incidents/map` | Devuelve las incidencias situadas dentro de un área para pintarlas en el mapa. |
-| `GET /api/incidents/duplicates` | Detecta posibles incidencias duplicadas en un radio (metros) por coordenadas y categoría. |
+| `GET /api/incidents/duplicates` | Incidencias activas (`REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` y `REOPENED`) cerca de un punto, de la más cercana a la más lejana. `latitude` y `longitude` son obligatorios; `category` y `radiusMeters`, opcionales. |
 | `GET /api/incidents/{id}` | Consulta el detalle de la incidencia. |
 | `GET /api/incidents/{id}/context` | Consulta el contexto urbano enriquecido (barrio, distrito, clima, tráfico, observaciones y activos físicos cercanos). |
 | `PATCH /api/incidents/{id}` | Cambia estado según la máquina de estados y conserva el motivo en historial. |
 | `GET /api/incidents/{id}/status-changes` | Devuelve el historial cronológico. El monolito guarda el actor (`actorId`) de cada cambio, pero la respuesta pública no lo incluye. |
 
 Ejemplo de listado: `GET /api/incidents?status=REPORTED&q=farola&page=0&size=10&sort=-createdAt`.
-Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&limit=1000`. Los cuatro límites geográficos son obligatorios y `limit` es opcional (1-5000, por defecto 5000); los valores no válidos devuelven `400`. La respuesta es una lista sin paginar, de la más reciente a la más antigua, con `id`, `title`, `description`, `category`, `status`, `createdAt`, `latitude` y `longitude`. Si hay más incidencias que `limit`, se devuelven las más recientes sin avisar del recorte; [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) cambia esta respuesta en la iteración 2 ([#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)).
-Ejemplo de duplicados: `GET /api/incidents/duplicates?latitude=36.7185&longitude=-4.4205&category=CALZADA&radiusMeters=50`. El cálculo (prefiltrado por *bounding box* y distancia Haversine) se justifica en [ADR-11](../adr/ADR-11-deteccion-preventiva-incidencias-duplicadas.md).
+Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&limit=1000`. Los cuatro límites geográficos son obligatorios y `limit` es opcional (1-5000, por defecto 5000); los valores no válidos devuelven `400`. La respuesta es una lista sin paginar, de la más reciente a la más antigua, con `id`, `title`, `description`, `category`, `status`, `createdAt`, `latitude`, `longitude` y `reportCount`. Si hay más incidencias que `limit`, se devuelven las más recientes sin avisar del recorte; [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) cambia esta respuesta en la iteración 2 ([#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)).
+Ejemplo de duplicados: `GET /api/incidents/duplicates?latitude=36.7185&longitude=-4.4205&category=STREET`. Sin `radiusMeters` se usa el radio de agrupación configurado en el servidor (`REPORT_GROUPING_RADIUS_METERS`, 50 m por defecto), el mismo que aplica `POST /api/reports`. El cálculo (prefiltrado por *bounding box* y distancia Haversine) se justifica en [ADR-11](../adr/ADR-11-deteccion-preventiva-incidencias-duplicadas.md).
 
 El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason` es obligatorio para `REJECTED`. Transiciones admitidas: `REPORTED → VALIDATED/REJECTED`, `VALIDATED → ASSIGNED/REJECTED`, `ASSIGNED → IN_PROGRESS/VALIDATED`, `IN_PROGRESS → RESOLVED`, `RESOLVED → CLOSED/REOPENED` y `REOPENED → ASSIGNED/IN_PROGRESS`.
+
+Dos transiciones dependen de las asignaciones (§7):
+
+* **A `ASSIGNED` solo se llega creando una asignación** (`POST /api/incidents/{id}/assignments`). Un `PATCH` con `{"status":"ASSIGNED"}` devuelve `422` (`INVALID_TRANSITION`) y no cambia nada.
+* **`ASSIGNED → VALIDATED` cancela la asignación activa** en la misma transacción, así que la incidencia puede asignarse de nuevo.
 
 ### Histórico de Open Data Málaga (`/api/opendata/incidents`)
 
 | Método y ruta | Acceso | Función |
 |---|---|---|
-| `GET /api/opendata/incidents` | Público | Devuelve expedientes GECOR resueltos con coordenadas válidas, años cargados, años no disponibles y fecha de consulta. |
+| `GET /api/opendata/incidents` | Público | Devuelve expedientes GECOR resueltos con coordenadas válidas (`incidents`), años cargados, años no disponibles, fecha de carga del CSV (`loadedAt`), total disponible (`totalAvailable`) y si se ha recortado (`truncated`). `limit` es opcional (1-5000, por defecto 5000). |
 
 La API sirve las incidencias resueltas del conjunto GECOR (año 2026), publicado por el [Ayuntamiento de Málaga](https://datosabiertos.malaga.eu/dataset/incidencias-resueltas-en-la-via-publica-para-el-ano-2026), desde un CSV incluido en el backend (`backend/src/main/resources/data/gecor/gecor-2026.csv`), por lo que no requiere conexión a Internet. Los datos no se insertan en las tablas operativas de UrbanPulse. Para añadir otro año, incorpora `gecor-<año>.csv` en esa carpeta y añade el año a `SUPPORTED_YEARS` de `OpenDataIncidentService`. Atribución: Ayuntamiento de Málaga, Open Data Málaga, conjunto GECOR, licencia CC BY 4.0.
+
+No se pagina: es la capa de un mapa, igual que `GET /api/incidents/map` ([ADR-20](../adr/ADR-20-formato-comun-paginacion.md), [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md)). Se limita a `limit` puntos en el orden del fichero (`GECOR-<año>-<fila>`); si hay más, `truncated` es `true` y `totalAvailable` indica cuántos hay. El CSV de 2026 tiene 5.000 expedientes válidos, así que hoy la respuesta por defecto es completa. Un `limit` fuera de rango devuelve `400`.
+
+### Reportes ciudadanos (`/api/reports`)
+
+| Método y ruta | Función |
+|---|---|
+| `POST /api/reports` | Registra lo que envía un ciudadano. Con `targetIncidentId` se suma a esa incidencia; sin él, crea una incidencia nueva en `REPORTED`. Devuelve `201 Created`. |
+
+El formulario consulta primero `GET /api/incidents/duplicates` y el ciudadano dice si es el mismo problema. Nada se agrupa sin esa confirmación ([ADR-26](../adr/ADR-26-criterio-modo-agrupacion-reportes.md)).
+
+```json
+{
+  "targetIncidentId": "b3f1c2a4-1e2d-4c5b-8a9f-0d1e2f3a4b5c",
+  "description": "Sigue sin cambiar a verde.",
+  "category": "TRAFFIC_LIGHT",
+  "latitude": 36.7185,
+  "longitude": -4.4202
+}
+```
+
+* `title` solo es obligatorio cuando no hay `targetIncidentId`, porque da nombre a la incidencia nueva. Al sumarse no se usa.
+* Para sumarse, la incidencia debe estar activa, ser de la misma categoría y estar dentro del radio de agrupación. Si no lo cumple, por ejemplo porque se ha resuelto mientras el ciudadano rellenaba el formulario, devuelve `409` con el código `REPORT_TARGET_NOT_ELIGIBLE`. Si no existe, `404`.
+* Al sumarse no cambian el título, la descripción, la categoría, la ubicación ni el estado de la incidencia. Un mismo ciudadano puede reportar varias veces la misma incidencia, pero `reportCount` lo cuenta una sola vez.
+
+Respuesta:
+
+```json
+{
+  "reportId": "5c0f7f0e-8a53-4b0e-9a55-3f0d2b1c4e6a",
+  "incidentId": "b3f1c2a4-1e2d-4c5b-8a9f-0d1e2f3a4b5c",
+  "linkType": "CITIZEN_CONFIRMED",
+  "description": "Sigue sin cambiar a verde.",
+  "category": "TRAFFIC_LIGHT",
+  "location": { "latitude": 36.7185, "longitude": -4.4202 },
+  "createdAt": "2026-12-23T10:30:00"
+}
+```
+
+`linkType` es `ORIGINAL` cuando el reporte crea la incidencia y `CITIZEN_CONFIRMED` cuando se suma a una. La respuesta no incluye quién reporta.
 
 ## 5. Contexto urbano y activos físicos
 
@@ -102,18 +201,25 @@ La asignación es un subrecurso cuya existencia depende de la incidencia:
 | Método y ruta | Función |
 |---|---|
 | `POST /api/incidents/{id}/assignments` | Asigna una incidencia validada o reabierta a un departamento y opcionalmente equipo/técnico. Devuelve `201 Created`. |
-| `GET /api/incidents/{id}/assignments` | Lista las asignaciones. |
+| `GET /api/incidents/{id}/assignments` | Lista paginada (§13.2) de las asignaciones, de la más reciente a la más antigua (`assignedAt`). Acepta `page` y `size`. |
 | `PATCH /api/incidents/{id}/assignments/{assignmentId}` | Cierra una asignación activa como `COMPLETED` o `CANCELLED`. |
+| `GET /api/technicians` | Lista paginada (§13.2) de los técnicos activos, por nombre, para elegir uno al asignar. Cada elemento tiene solo `id` y `name`. Acepta `page` y `size`. |
 
 Las notas de un `PATCH` se agregan a las notas existentes. Cerrar una asignación no resuelve automáticamente la incidencia.
+
+* **Técnico:** `technicianId` es opcional. Si se envía, debe ser el de un usuario activo con rol `TECHNICIAN`; si no, la respuesta es `400` (`BAD_REQUEST`), con el mismo mensaje en todos los casos, y no se crea la asignación.
+* **Nombre del técnico:** las respuestas incluyen `technicianName` (`null` si no hay técnico). Solo lo ven los roles que pueden listar asignaciones; el historial público de estados no nombra al técnico.
+* `GET /api/technicians` no cuelga de `/api/users/**` porque esa ruta es pública.
 
 ## 8. Evidencias (`/api/incidents/{id}/attachments`)
 
 | Método y ruta | Función |
 |---|---|
-| `POST /api/incidents/{id}/attachments` | Recibe `multipart/form-data` con PDF o imagen. Rechaza archivos sobre 10 MB, verifica formato por contenido y reserva un cupo contando cargas pendientes. Las imágenes se reenvían desde backend a Cloudinary; PDF permanece en disco local. |
-| `GET /api/incidents/{id}/attachments` | Lista metadatos; para imágenes Cloudinary incluye URL original, miniatura optimizada y dimensiones verificadas. |
+| `POST /api/incidents/{id}/attachments` | Recibe `multipart/form-data` con PDF o imagen (`file`) y, opcionalmente, el reporte al que pertenece (`reportId`). Rechaza archivos sobre 10 MB, verifica formato por contenido y reserva un cupo contando cargas pendientes. Las imágenes se reenvían desde backend a Cloudinary; PDF permanece en disco local. |
+| `GET /api/incidents/{id}/attachments` | Lista metadatos; para imágenes Cloudinary incluye URL original, miniatura optimizada y dimensiones verificadas. No se pagina: como mucho hay 4 evidencias por incidencia, límite que se aplica al subirlas. |
 | `GET /api/incidents/{id}/attachments/{attachmentId}` | Redirige las imágenes a Cloudinary y descarga PDF/adjuntos locales desde el backend. |
+
+Con `reportId`, la evidencia queda ligada a ese reporte. Solo puede hacerlo quien lo envió (`403` si es de otra persona) y el reporte debe ser de esa incidencia (`404` si no lo es). Las evidencias de los reportes cuentan para el mismo límite de 4 por incidencia.
 
 Las imágenes nuevas se almacenan en Cloudinary y PostgreSQL conserva su referencia y dimensiones verificadas. Las reservas pendientes caducan y se concilian mediante reintentos de borrado; los fallos quedan registrados en la reserva. Los PDF y registros históricos permanecen fuera de PostgreSQL en `uploads/attachments` por defecto. Configura `ATTACHMENTS_DIRECTORY` con almacenamiento persistente al desplegar. La subida de imágenes requiere las variables de backend `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. La política de acceso, retención y datos personales sigue pendiente de validación; no habilites el proveedor en un despliegue público hasta acordarla (§7.6 del documento de diseño).
 
@@ -139,13 +245,13 @@ La API usa **sesión web** con cookie `HttpOnly` y **protección CSRF**.
 | Método y ruta | Función |
 |---|---|
 | `POST /api/notifications` | Crea una notificación para un destinatario. Devuelve `201 Created`. |
-| `GET /api/notifications/user/{userId}` | Lista las notificaciones de un usuario; `unreadOnly` (por defecto `false`) filtra las no leídas. |
+| `GET /api/notifications/user/{userId}` | Lista paginada (§13.2) de las notificaciones de un usuario, de la más reciente a la más antigua; `unreadOnly` (por defecto `false`) filtra las no leídas. Acepta `page` y `size`. |
 | `GET /api/notifications/user/{userId}/unread-count` | Devuelve el número de notificaciones no leídas. |
 | `PATCH /api/notifications/{id}/read` | Marca una notificación como leída y devuelve su representación. |
 
 Tipos de notificación: `INCIDENT_CREATED`, `STATUS_CHANGED`, `ASSIGNED_TO_DEPARTMENT`, `TECHNICAL_UPDATE` y `SYSTEM_ALERT`.
 
-Ejemplo de notificación (`GET /api/notifications/user/{userId}`):
+Ejemplo de notificación (un elemento de `content` en `GET /api/notifications/user/{userId}`):
 
 ```json
 {
@@ -196,9 +302,21 @@ Ejemplo de error de validación:
 
 ## 12. Identificador de petición (X-Request-ID)
 
-* En las **respuestas de error**, el backend genera un identificador (UUID) y lo devuelve tanto en la cabecera `X-Request-ID` como en el campo `requestId` del cuerpo `ApiError`.
-* Este identificador se genera en `GlobalExceptionHandler` (errores de aplicación) y en `SecurityConfiguration` (errores de seguridad 401/403).
-* No existe un interceptor o filtro que añada `X-Request-ID` a las respuestas correctas (2xx) ni correlación del mismo valor en los logs. [ADR-21](../adr/ADR-21-identificador-correlacion-peticiones.md) lo amplía en la iteración 2 ([#112](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/112)).
+Identifica una **petición** (no una incidencia ni un evento) y sirve para seguirla en respuestas, llamadas entre servicios, eventos y logs ([ADR-21](../adr/ADR-21-identificador-correlacion-peticiones.md), [#112](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/112)). No autentica ni autoriza.
+
+* **Todas las respuestas** (2xx, 4xx y 5xx, incluidas 401/403 de seguridad) incluyen la cabecera `X-Request-ID`.
+* **Entrada:** el cliente puede enviar su propio `X-Request-ID`. Se reutiliza solo si cumple `^[A-Za-z0-9._-]{1,64}$` (letras, dígitos, `.`, `_` y `-`, hasta 64 caracteres). Si falta o no cumple el formato, el backend genera un UUID nuevo, sin devolver error.
+* **Errores:** el campo `requestId` del cuerpo `ApiError` coincide siempre con la cabecera.
+* **Llamadas a otros servicios:** el monolito reenvía el mismo valor en la cabecera `X-Request-ID`. Los eventos de auditoría lo copian en `correlationId` (ADR-34).
+* **Logs:** cada línea escrita durante la petición lo incluye (`requestId=...`).
+
+```
+GET /api/incidents
+X-Request-ID: k6-run-42            ← opcional; válido, se reutiliza
+
+HTTP/1.1 200 OK
+X-Request-ID: k6-run-42
+```
 
 ```
 HTTP/1.1 422 Unprocessable Entity
@@ -217,7 +335,7 @@ Content-Type: application/json
 
 ### 13.2. Paginación
 
-Los listados se paginan con `page` (base 0, por defecto 0) y `size` (1-100, por defecto 20). Ejemplo: `?page=0&size=10&sort=-createdAt`. La respuesta usa el formato de página de Spring; los identificadores son `UUID` opacos, no códigos legibles:
+Formato común de las lecturas masivas ([ADR-20](../adr/ADR-20-formato-comun-paginacion.md), RA1): `page` (base 0, por defecto 0) y `size` (1-100, por defecto 20). Un valor fuera de rango devuelve `400` (`BAD_REQUEST`). Ejemplo: `?page=0&size=10&sort=-createdAt`. La respuesta usa el formato de página de Spring; los identificadores son `UUID` opacos, no códigos legibles:
 
 ```json
 {
@@ -232,7 +350,18 @@ Los listados se paginan con `page` (base 0, por defecto 0) y `size` (1-100, por 
 ```
 
 * El ejemplo muestra los campos principales: la página actual se devuelve en `number`, aunque el parámetro de la petición se llame `page`.
-* La paginación aplica únicamente al listado de incidencias (`GET /api/incidents`). Otros listados (notificaciones, asignaciones y metadatos de adjuntos) devuelven colecciones completas sin paginar, y el mapa se limita por área y por `limit`. [ADR-20](../adr/ADR-20-formato-comun-paginacion.md) fija qué listados pasan a este formato en la iteración 2 ([#113](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/113)).
+* **Orden estable:** el orden de cada listado termina siempre en `id`, así que dos elementos con la misma fecha conservan su posición entre peticiones y ninguno se repite ni se pierde al pasar de página.
+* **Listados paginados** ([#113](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/113)):
+
+| Listado | Orden | `sort` |
+|---|---|---|
+| `GET /api/incidents` | `-createdAt` por defecto | `createdAt`, `title`, `status` o `category`, con `-` para descendente |
+| `GET /api/incidents/{id}/assignments` | Más reciente primero (`assignedAt`) | No (orden fijo) |
+| `GET /api/notifications/user/{userId}` | Más reciente primero (`createdAt`) | No (orden fijo) |
+| `GET /api/technicians` | Por nombre (`name`) | No (orden fijo) |
+
+* **Sin paginar, con límite propio:** `GET /api/incidents/map` y `GET /api/opendata/incidents` son capas de mapa (como mucho 5.000 puntos, `limit`); `GET /api/incidents/{id}/attachments` tiene como mucho 4 elementos; `GET /api/incidents/{id}/status-changes` sigue acotado por el ciclo de vida de la incidencia; los contadores y agregados (`unread-count`, `/api/analytics/summary`) no son listados.
+* Los listados nuevos de F3 (reportes) y F5 (auditoría) usan este mismo formato.
 
 ## 14. Estructura de respuestas (DTOs)
 
@@ -251,9 +380,12 @@ Ejemplo de incidencia (`GET /api/incidents/{id}`):
   "location": {
     "latitude": 36.7184,
     "longitude": -4.4201
-  }
+  },
+  "reportCount": 1
 }
 ```
+
+`reportCount` es el número de personas distintas que han reportado la incidencia; siempre es 1 o más ([ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md)). Las incidencias anteriores a los reportes cuentan como un reporte sin autor.
 
 En las búsquedas por duplicados, cada elemento puede incluir además `distanceMeters`.
 
@@ -265,7 +397,8 @@ Ejemplo de asignación (`GET /api/incidents/{id}/assignments`):
   "incidentId": "b3f1c2a4-1e2d-4c5b-8a9f-0d1e2f3a4b5c",
   "department": "MOBILITY",
   "teamId": "c2e4a6b8-0d1f-4a3b-8c5d-7e9f1a2b3c4d",
-  "technicianId": null,
+  "technicianId": "e5b7c9d1-2f4a-4c6e-9b8d-1a3c5e7f9b0d",
+  "technicianName": "Laura Gómez Ruíz",
   "status": "ACTIVE",
   "notes": "Se envía equipo de señalización.",
   "assignedAt": "2026-10-02T12:00:00",
@@ -275,4 +408,4 @@ Ejemplo de asignación (`GET /api/incidents/{id}/assignments`):
 
 ## 15. Fuera del alcance actual
 
-Quedan pendientes la asociación de reportes al ciudadano para consultar únicamente sus propios avisos en un panel personal, la recuperación de contraseña y la verificación de correo.
+Quedan pendientes el panel personal en el que cada ciudadano consulta sus propios reportes ([#119](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/119)), la recuperación de contraseña y la verificación de correo.

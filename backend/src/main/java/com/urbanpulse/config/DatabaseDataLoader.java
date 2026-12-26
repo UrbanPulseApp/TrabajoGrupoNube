@@ -27,6 +27,9 @@ public class DatabaseDataLoader implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DatabaseDataLoader.class);
 
+    /** Initial users and incidents. The demo login (DemoAccountService) offers the users of this same file. */
+    public static final String INITIAL_DATA = "data/initial-data.json";
+
     private final UserRepository userRepository;
     private final IncidentRepository incidentRepository;
     private final UrbanAssetRepository urbanAssetRepository;
@@ -61,7 +64,7 @@ public class DatabaseDataLoader implements CommandLineRunner {
     private void loadInitialJsonData() {
         log.info("Iniciando la carga de datos de prueba desde initial-data.json...");
 
-        ClassPathResource resource = new ClassPathResource("data/initial-data.json");
+        ClassPathResource resource = new ClassPathResource(INITIAL_DATA);
         if (!resource.exists()) {
             log.warn("No se encontró el archivo 'classpath:data/initial-data.json'.");
             return;
@@ -96,6 +99,7 @@ public class DatabaseDataLoader implements CommandLineRunner {
                     incident.setLatitude(incDTO.getLatitude());
                     incident.setLongitude(incDTO.getLongitude());
                     incident.setCreatedAt(LocalDateTime.now());
+                    incident.addOriginalReport(null);
                     incidentRepository.save(incident);
                 }
                 log.info("Cargadas {} incidencias iniciales en la zona de Málaga.", data.getIncidents().size());

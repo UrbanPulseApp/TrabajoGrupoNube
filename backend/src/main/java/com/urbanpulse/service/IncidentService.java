@@ -17,6 +17,7 @@ import com.urbanpulse.exception.InvalidTransitionException;
 import com.urbanpulse.exception.ResourceNotFoundException;
 import com.urbanpulse.external.service.ExternalContextService;
 import com.urbanpulse.mapper.UrbanContextMapper;
+import com.urbanpulse.pagination.PageParameters;
 import com.urbanpulse.repository.IncidentRepository;
 import com.urbanpulse.repository.StatusChangeRepository;
 import com.urbanpulse.repository.UrbanAssetRepository;
@@ -42,39 +43,50 @@ import java.util.stream.Collectors;
 @Service
 public class IncidentService {
 
-    private static final List<IncidentStatus> ACTIVE_STATUSES = Arrays.asList(
-            IncidentStatus.REPORTED,
-            IncidentStatus.VALIDATED,
-            IncidentStatus.ASSIGNED,
-            IncidentStatus.IN_PROGRESS
-    );
+    private static final List<IncidentStatus> ACTIVE_STATUSES = Arrays.stream(IncidentStatus.values())
+            .filter(IncidentStatus::isActive)
+            .collect(Collectors.toList());
 
     private final IncidentRepository incidentRepository;
+    private final ReportGroupingCriterion groupingCriterion;
     private final StatusChangeRepository statusChangeRepository;
     private final ExternalContextService externalContextService;
     private final UrbanContextRepository urbanContextRepository;
     private final UrbanContextMapper urbanContextMapper;
     private final UrbanAssetRepository urbanAssetRepository;
     private final CurrentUserProvider currentUserProvider;
+    private final AssignmentService assignmentService;
 
     public IncidentService(IncidentRepository incidentRepository,
+                           ReportGroupingCriterion groupingCriterion,
                            StatusChangeRepository statusChangeRepository,
                            ExternalContextService externalContextService,
                            UrbanContextRepository urbanContextRepository,
                            UrbanContextMapper urbanContextMapper,
                            UrbanAssetRepository urbanAssetRepository,
-                           CurrentUserProvider currentUserProvider) {
+                           CurrentUserProvider currentUserProvider,
+                           AssignmentService assignmentService) {
         this.incidentRepository = incidentRepository;
+        this.groupingCriterion = groupingCriterion;
         this.statusChangeRepository = statusChangeRepository;
         this.externalContextService = externalContextService;
         this.urbanContextRepository = urbanContextRepository;
         this.urbanContextMapper = urbanContextMapper;
         this.urbanAssetRepository = urbanAssetRepository;
         this.currentUserProvider = currentUserProvider;
+        this.assignmentService = assignmentService;
     }
 
     @Transactional
     public IncidentResponse create(CreateIncidentRequest request) {
+        return mapToResponse(registerWithOriginalReport(request));
+    }
+
+    /**
+     * Registers a new incident together with the report that originates it (ADR-25). Shared by
+     * POST /api/reports and by the deprecated POST /api/incidents; it runs in the caller's transaction.
+     */
+    Incident registerWithOriginalReport(CreateIncidentRequest request) {
 
         Incident incident = new Incident();
 
@@ -89,6 +101,10 @@ public class IncidentService {
 
         incident.setCreatedAt(LocalDateTime.now());
 
+        // Every incident has at least one report: the one that creates it (ADR-25)
+        UUID currentUserId = currentUserProvider.getCurrentUserId().orElse(null);
+        incident.addOriginalReport(currentUserId);
+
         Incident savedIncident = incidentRepository.save(incident);
 
         StatusChange initialChange = new StatusChange();
@@ -97,13 +113,13 @@ public class IncidentService {
         initialChange.setNewStatus(IncidentStatus.REPORTED);
         initialChange.setReason("Incidencia registrada");
         initialChange.setChangedAt(savedIncident.getCreatedAt());
-        initialChange.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
+        initialChange.setActorId(currentUserId);
         statusChangeRepository.save(initialChange);
 
         // RF21, RF22, RF23, RF26: Captura de contexto urbano con degradación controlada
         enrichWithUrbanContext(savedIncident);
 
-        return mapToResponse(savedIncident);
+        return savedIncident;
     }
 
     public IncidentResponse getById(UUID id) {
@@ -123,7 +139,7 @@ public class IncidentService {
         }
 
         Sort sort = parseSort(sortParameter);
-        Pageable pageable = PageRequest.of(page, size, sort);
+        Pageable pageable = PageParameters.of(page, size, sort);
         Specification<Incident> specification = Specification.where(null);
         if (status != null) {
             specification = specification.and((root, criteria, builder) -> builder.equal(root.get("status"), status));
@@ -169,12 +185,20 @@ public class IncidentService {
         if (!previous.canTransitionTo(target)) {
             throw new InvalidTransitionException("No se puede cambiar una incidencia de " + previous + " a " + target);
         }
+        // RF11/RF12: only AssignmentService.create moves an incident to ASSIGNED, so the status
+        // always has an assignment behind it.
+        if (target == IncidentStatus.ASSIGNED) {
+            throw new InvalidTransitionException("Para asignar una incidencia hay que crear una asignación");
+        }
         if (target == IncidentStatus.REJECTED && !StringUtils.hasText(request.getReason())) {
             throw new InvalidTransitionException("El motivo es obligatorio para rechazar una incidencia");
         }
 
         incident.setStatus(target);
         Incident saved = incidentRepository.save(incident);
+        if (previous == IncidentStatus.ASSIGNED && target == IncidentStatus.VALIDATED) {
+            assignmentService.cancelActive(id);
+        }
 
         StatusChange change = new StatusChange();
         change.setIncidentId(id);
@@ -215,7 +239,8 @@ public class IncidentService {
         if (latitude == null || longitude == null) {
             throw new IllegalArgumentException("Las coordenadas latitude y longitude son obligatorias");
         }
-        double radius = (radiusMeters != null && radiusMeters > 0) ? radiusMeters : 50.0;
+        double radius = (radiusMeters != null && radiusMeters > 0) ? radiusMeters
+                : groupingCriterion.getRadiusMeters();
 
         // Bounding box aproximado para reducir el conjunto a evaluar
         double latDelta = (radius / 111000.0) * 1.5;
@@ -362,6 +387,7 @@ public class IncidentService {
         );
 
         response.setLocation(location);
+        response.setReportCount(incident.getReportCount());
 
         return response;
     }

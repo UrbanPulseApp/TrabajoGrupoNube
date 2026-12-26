@@ -56,3 +56,16 @@ jobs:
       run: |
         npm ci
         npm run build
+
+  docker-compose:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Descargar código del repositorio
+      uses: actions/checkout@v4
+
+    - name: Validar docker-compose.yml con todos los perfiles
+      run: docker compose --profile full --profile observability config -q
+
+    - name: Construir las imágenes del monolito y del proxy
+      run: docker compose --profile app build

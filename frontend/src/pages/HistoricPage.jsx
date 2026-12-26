@@ -136,6 +136,7 @@ export default function HistoricPage() {
           )}
           <p className="historic-count" aria-live="polite">
             {loading ? "Cargando datos…" : `${visible.length.toLocaleString("es-ES")} ${visible.length === 1 ? "incidencia resuelta" : "incidencias resueltas"}`}
+            {!loading && dataset?.truncated && ` (de ${dataset.totalAvailable.toLocaleString("es-ES")} disponibles)`}
             {!loading && hasFilters && <button type="button" className="link-button" onClick={() => { setQuery(""); setCategory(""); setYear(""); }}>Quitar filtros</button>}
           </p>
         </div>

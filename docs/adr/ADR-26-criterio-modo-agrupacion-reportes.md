@@ -58,7 +58,7 @@
   - **RF09:** Validación y rechazo con registro de motivos (el operador revisa las sugerencias al validar).
 
 - **Artefactos relacionados (Related artifacts):** 
-  Previstos para la implementación; ninguno está implementado todavía:
+  Previstos para la implementación (las notas del final indican lo que ya está hecho):
   - Variable de configuración `REPORT_GROUPING_RADIUS_METERS` (backend y frontend).
   - `IncidentService#findDuplicates` con `REOPENED` y el radio configurable.
   - Endpoints `GET /api/incidents/{id}/grouping-suggestions` y `POST /api/incidents/{id}/grouping-suggestions/{candidateId}/dismiss`; DTO `GroupingSuggestionResponse`.
@@ -75,3 +75,10 @@
   Registrado en la Issue #101. Decisión de origen: [D-F3-02](../design-docs/documento-diseno.md#d-f3-02-criterio-y-modo-de-agrupación-de-reportes), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
   Cuestiones abiertas de la sección 6.4 que afectan a este ADR:
   - Radio de agrupación: 50 m para todas las categorías o uno por categoría (por ejemplo, mayor para árboles caídos que para farolas). Se calibrará con GECOR (H-F3-1) y se valida con el cliente.
+
+- **Nota de implementación (Issue #117):**
+  - **Hecho:** el criterio de candidata (`ReportGroupingCriterion`), el radio configurable, `REOPENED` en `GET /api/incidents/duplicates` y la confirmación del ciudadano en `ReportPage` y `POST /api/reports`.
+  - **Radio:** vive solo en el backend. `ReportPage` no envía `radiusMeters`, así que la API aplica siempre el valor configurado y no hay una segunda variable en el frontend que pueda quedar distinta.
+  - **Confirmación:** el formulario pregunta en el primer paso, antes de pedir la categoría, y por eso muestra las incidencias cercanas de cualquier categoría. Al elegir una, el reporte toma su categoría.
+  - **La candidata puede cambiar:** el backend repite la comprobación al guardar. Si ya no cumple el criterio responde `409 REPORT_TARGET_NOT_ELIGIBLE` y el formulario vuelve a buscar y a preguntar.
+  - **Pendiente en otras issues:** sugerencias al operador y descartes (#118).

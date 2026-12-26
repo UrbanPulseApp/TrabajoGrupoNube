@@ -66,6 +66,9 @@ export function relativeTime(value) {
   return "ahora mismo";
 }
 
+// `reportCount` counts different people, not reports (ADR-26).
+export const reportCountLabel = (count) => (count === 1 ? "1 persona ha avisado" : `${count} personas han avisado`);
+
 export const shortRef = (id) => (id ? String(id).slice(0, 8).toUpperCase() : "");
 
 // El histórico GECOR llega con la dirección, prioridad y fecha de alta dentro de `description`.

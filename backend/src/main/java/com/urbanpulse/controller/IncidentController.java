@@ -28,6 +28,10 @@ public class IncidentController {
         this.incidentService = incidentService;
     }
 
+    /**
+     * @deprecated use POST /api/reports, which also lets the citizen join an existing incident (ADR-25).
+     */
+    @Deprecated
     @PostMapping
     public ResponseEntity<IncidentResponse> createIncident(
             @Valid @RequestBody CreateIncidentRequest request) {
@@ -50,8 +54,7 @@ public class IncidentController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "-createdAt") String sort) {
-        if (page < 0) throw new IllegalArgumentException("page debe ser mayor o igual que 0");
-        if (size < 1 || size > 100) throw new IllegalArgumentException("size debe estar entre 1 y 100");
+        // page and size are validated by PageParameters (ADR-20).
         return ResponseEntity.ok(incidentService.search(status, category, query, from, to, page, size, sort));
     }
 
@@ -78,7 +81,8 @@ public class IncidentController {
             @RequestParam Double latitude,
             @RequestParam Double longitude,
             @RequestParam(required = false) String category,
-            @RequestParam(defaultValue = "50.0") Double radiusMeters) {
+            @RequestParam(required = false) Double radiusMeters) {
+        // Without radiusMeters it uses the configured grouping radius (ADR-26).
         return ResponseEntity.ok(incidentService.findDuplicates(latitude, longitude, category, radiusMeters));
     }
 

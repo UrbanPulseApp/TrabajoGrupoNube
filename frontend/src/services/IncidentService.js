@@ -6,22 +6,6 @@ export function getIncidentAttachmentUrl(incidentId, attachmentId) {
     return `${API_URL}/${incidentId}/attachments/${attachmentId}`;
 }
 
-export async function createIncident(incident) {
-    const response = await apiFetch(API_URL, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify(incident)
-    });
-
-    if (!response.ok) {
-        throw await responseError(response, "Error al crear la incidencia");
-    }
-
-    return response.json();
-}
-
 export async function getIncident(id, signal) {
     const response = await apiFetch(`${API_URL}/${id}`, { signal });
     if (response.status === 404) {
@@ -76,10 +60,13 @@ export async function getIncidentContext(id) {
     return response.json();
 }
 
-export async function findDuplicateIncidents(latitude, longitude, category, radiusMeters = 50) {
-    const params = new URLSearchParams({ latitude, longitude, radiusMeters });
+// Active incidents near a point. Without radiusMeters the backend applies its configured grouping
+// radius (ADR-26), so the report form and the API always use the same one.
+export async function findDuplicateIncidents(latitude, longitude, { category, radiusMeters, signal } = {}) {
+    const params = new URLSearchParams({ latitude, longitude });
     if (category) params.set("category", category);
-    const response = await apiFetch(`${API_URL}/duplicates?${params.toString()}`);
+    if (radiusMeters) params.set("radiusMeters", radiusMeters);
+    const response = await apiFetch(`${API_URL}/duplicates?${params.toString()}`, { signal });
     if (!response.ok) {
         throw await responseError(response, "No se pudieron comprobar incidencias duplicadas");
     }
@@ -102,9 +89,11 @@ export async function getOpenDataIncidents(signal) {
     return response.json();
 }
 
-export async function uploadIncidentAttachment(incidentId, file) {
+// With reportId the file stays linked to that report (ADR-25).
+export async function uploadIncidentAttachment(incidentId, file, reportId) {
     const formData = new FormData();
     formData.append("file", file);
+    if (reportId) formData.append("reportId", reportId);
     const response = await apiFetch(`${API_URL}/${incidentId}/attachments`, {
         method: "POST",
         body: formData,
@@ -133,10 +122,30 @@ export async function patchIncidentStatus(incidentId, status, reason) {
     return response.json();
 }
 
-export async function getIncidentAssignments(incidentId) {
-    const response = await apiFetch(`${API_URL}/${incidentId}/assignments`);
+// Common page (ADR-20): newest first; size 20 by default and 100 at most.
+export async function getIncidentAssignments(incidentId, { page = 0, size = 20 } = {}) {
+    const params = new URLSearchParams({ page, size });
+    const response = await apiFetch(`${API_URL}/${incidentId}/assignments?${params.toString()}`);
     if (!response.ok) throw await responseError(response, "No se pudieron cargar las asignaciones");
     return response.json();
+}
+
+// Active technicians by name (only OPERATOR and ADMIN). The common page holds 100 at most, so any
+// further page is read too: the selector must offer all of them.
+export async function getActiveTechnicians(signal) {
+    const technicians = [];
+    let page = 0;
+    let last = false;
+    while (!last) {
+        const params = new URLSearchParams({ page, size: 100 });
+        const response = await apiFetch(`/api/technicians?${params.toString()}`, { signal });
+        if (!response.ok) throw await responseError(response, "No se pudieron cargar los técnicos");
+        const data = await response.json();
+        technicians.push(...data.content);
+        last = data.last;
+        page += 1;
+    }
+    return technicians;
 }
 
 export async function createIncidentAssignment(incidentId, assignment) {

@@ -31,8 +31,9 @@ public class AttachmentController {
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<AttachmentResponse> upload(@PathVariable UUID incidentId,
+                                                      @RequestParam(required = false) UUID reportId,
                                                       @RequestParam("file") @NotNull MultipartFile file) {
-        return ResponseEntity.status(201).body(attachmentService.upload(incidentId, file));
+        return ResponseEntity.status(201).body(attachmentService.upload(incidentId, reportId, file));
     }
 
     @GetMapping

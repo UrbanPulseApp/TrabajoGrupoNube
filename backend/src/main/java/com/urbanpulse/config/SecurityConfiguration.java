@@ -3,6 +3,7 @@ package com.urbanpulse.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.urbanpulse.dto.ApiError;
 import com.urbanpulse.service.UserService;
+import com.urbanpulse.tracing.RequestId;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,7 +27,6 @@ import org.springframework.security.web.context.SecurityContextRepository;
 
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.UUID;
 
 @Configuration
 @EnableWebSecurity
@@ -109,6 +109,9 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
                 .antMatchers(METRICS_ENDPOINTS).access(publicMetrics ? "permitAll" : "hasRole('ADMIN')")
                 .antMatchers("/actuator/**").hasRole("ADMIN")
                 .antMatchers("/api/auth/csrf", "/api/auth/login", "/api/users/**").permitAll()
+                // Demo login: the endpoints only exist when it is enabled (DemoLoginController); otherwise, 404.
+                .antMatchers(HttpMethod.GET, "/api/auth/demo-accounts").permitAll()
+                .antMatchers(HttpMethod.POST, "/api/auth/demo-login").permitAll()
                 .antMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .antMatchers(HttpMethod.GET, "/api/incidents", "/api/incidents/*",
                         "/api/incidents/map",
@@ -117,12 +120,13 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
                         "/api/incidents/*/status-changes",
                         "/api/incidents/*/attachments", "/api/incidents/*/attachments/*").permitAll()
                 .antMatchers(HttpMethod.GET, "/api/opendata/incidents").permitAll()
-                .antMatchers(HttpMethod.POST, "/api/incidents").hasAnyRole("CITIZEN", "OPERATOR", "ADMIN")
+                .antMatchers(HttpMethod.POST, "/api/incidents", "/api/reports/**").hasAnyRole("CITIZEN", "OPERATOR", "ADMIN")
                 .antMatchers(HttpMethod.POST, "/api/incidents/*/attachments").hasAnyRole("CITIZEN", "OPERATOR", "ADMIN")
                 .antMatchers(HttpMethod.PATCH, "/api/incidents/*").hasAnyRole("OPERATOR", "ADMIN")
                 .antMatchers(HttpMethod.POST, "/api/incidents/*/assignments").hasAnyRole("OPERATOR", "ADMIN")
                 .antMatchers(HttpMethod.GET, "/api/incidents/*/assignments").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .antMatchers(HttpMethod.PATCH, "/api/incidents/*/assignments/*").hasAnyRole("OPERATOR","TECHNICIAN", "ADMIN")
+                .antMatchers("/api/technicians/**").hasAnyRole("OPERATOR", "ADMIN")
                 .antMatchers("/api/analytics/**").hasAnyRole("OPERATOR", "ADMIN", "ANALYST")
                 .antMatchers("/api/admin/**").hasRole("ADMIN")
                 .antMatchers(HttpMethod.POST, "/api/notifications").hasAnyRole(NOTIFICATION_WRITERS)
@@ -151,7 +155,8 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
     private void writeSecurityError(javax.servlet.http.HttpServletRequest request,
                                     HttpServletResponse response, HttpStatus status,
                                     String code, String title, String detail) throws IOException {
-        String requestId = UUID.randomUUID().toString();
+        // Same id as the response header set by RequestIdFilter (ADR-21).
+        String requestId = RequestId.from(request);
         ApiError error = new ApiError();
         error.setType("https://api.urbanpulse.com/problems/" + code.toLowerCase());
         error.setTitle(title);
@@ -162,7 +167,7 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
         error.setRequestId(requestId);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setHeader("X-Request-ID", requestId);
+        response.setHeader(RequestId.HEADER, requestId);
         objectMapper.writeValue(response.getOutputStream(), error);
     }
 }

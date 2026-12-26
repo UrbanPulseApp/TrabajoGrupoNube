@@ -27,7 +27,7 @@
   - El ciclo de vida solo existe en la incidencia (ADR-05): los reportes no tienen estado propio.
   - Quién reporta es un dato personal (sección 7.6 del documento de diseño): el público solo ve `reportCount`; los reportes de una incidencia solo los ve el personal municipal, y cada ciudadano solo ve los suyos.
   - Prohibido exponer entidades JPA en los controladores: el contrato usa DTOs explícitos y UUID (ADR-10).
-  - Los cambios de esquema se aplican según D-ARQ-04 (ADR-19); hoy el esquema se genera con `ddl-auto=update`.
+  - Los cambios de esquema se aplican según D-ARQ-04 (ADR-19); desde la Issue #110, mediante migraciones Flyway del monolito (`ddl-auto=validate`).
 
 - **Posiciones (Positions):** 
   1. **Autorreferencia en `Incident`, con un campo `canonicalIncidentId` que apunta a la principal:** es el cambio mínimo y los endpoints actuales siguen igual, pero los duplicados conservan su propio ciclo de vida y aparecen en listados, mapa y totales salvo que se filtren en cada consulta, no distingue lo que dijo un ciudadano de la unidad de trabajo y permite cadenas de duplicados. Rechazada.
@@ -73,7 +73,7 @@
   - **RA2:** Trazabilidad entre servicios por el UUID de la incidencia.
 
 - **Artefactos relacionados (Related artifacts):** 
-  Previstos para la implementación; ninguno está implementado todavía:
+  Previstos para la implementación; en las Notas se indica lo que ya está implementado:
   - Entidad `Report` y tablas `reports` y `report_incident_links`; campos nuevos de `Incident` y `Attachment`.
   - Endpoints `POST /api/reports`, `GET /api/incidents/{id}/reports`, `GET /api/users/me/reports` y `GET /api/reports/{id}`; `POST /api/incidents` marcado como obsoleto.
   - DTOs `CreateReportRequest`, `ReportResponse` y `ReportLinkResponse`.
@@ -90,3 +90,16 @@
   Registrado en la Issue #101. Decisión de origen: [D-F3-01](../design-docs/documento-diseno.md#d-f3-01-modelo-de-reporte-ciudadano-frente-a-incidencia-normalizada), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)). Incluye la trazabilidad de [D-F3-04](../design-docs/documento-diseno.md#d-f3-04-trazabilidad-notificaciones-y-eventos-de-auditoría) (historial de vínculos y consultas) y la migración de [D-F3-05](../design-docs/documento-diseno.md#d-f3-05-migración-de-las-incidencias-existentes), que no requieren ADR propio. Las notificaciones y los eventos de D-F3-04 están en ADR-27.
   Prioridad (Q-3, [sección 11.1](../design-docs/documento-diseno.md#111-problemas-resueltos)): no se añade campo de prioridad, así que el número de reportes no influye en ninguna prioridad; el panel filtra por número de reportes y antigüedad (ADR-23).
   Cuestión abierta de la sección 6.4 que afecta a este ADR: si el ciudadano debe ver cuántas personas más han reportado su misma incidencia. La decisión muestra solo el número.
+
+- **Nota de implementación (Issue #116):**
+  - **Modelo:** `Report` se crea solo desde `Incident` (`addOriginalReport`) y no tiene *setters*, así que su texto, categoría, ubicación, autor y fecha no cambian. `reporterId` no es clave foránea porque el usuario es otro agregado; `incident_id` sí lo es, porque está dentro del mismo.
+  - **Migración:** `V2__create_reports.sql` crea la tabla `reports`, añade `report_count` y `last_reported_at` a `incidents` y da a cada incidencia existente su reporte `ORIGINAL` sin autor. Se puede ejecutar varias veces sin duplicar reportes.
+  - **Invariante:** `POST /api/incidents` y la carga inicial crean ya la incidencia con su reporte. `initial-data.json` no cambia: sus incidencias se cargan con un reporte sin autor. El sembrado de k6 (`seed-volume.sql`) también crea los reportes.
+  - **Máquina de estados:** `ia-contexto.md`, `acuerdo-api.md` e `IncidentStatus.canTransitionTo` ya coincidían; `MERGED` se añade con la fusión (#118).
+  - **Pendiente en otras issues:** el alta de reportes (#117); `mergedIntoIncidentId`, `version` y `MERGED` (#118); `report_incident_links` y las consultas de reportes (#119).
+
+- **Nota de implementación (Issue #117):**
+  - **Alta:** `POST /api/reports` (`ReportService`) crea una incidencia o se suma a la que indica `targetIncidentId`. `POST /api/incidents` está marcado como obsoleto y usa el mismo registro interno, así que los guiones de k6 siguen funcionando.
+  - **Título:** solo es obligatorio cuando el reporte crea una incidencia.
+  - **Concurrencia:** la incidencia se bloquea (`SELECT ... FOR UPDATE`) mientras se suma un reporte, e `Incident` usa `@DynamicUpdate` para que un cambio de estado simultáneo no pise `report_count`. La columna `version` llega con la fusión (#118).
+  - **Evidencias:** `V3__add_report_to_attachments.sql` añade `report_id` a `attachments` y liga las evidencias existentes al reporte original de su incidencia. El límite de 4 evidencias por incidencia no cambia.
