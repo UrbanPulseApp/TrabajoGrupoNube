@@ -166,6 +166,9 @@ services:
       RABBIT_PORT: 5672
       RABBIT_USER: ${RABBIT_USER:-urbanpulse}
       RABBIT_PASSWORD: ${RABBIT_PASSWORD:-urbanpulse}
+      # Public key that verifies the access tokens issued by the monolith (ADR-17). If it is empty,
+      # the service starts and consumes events, but rejects every token with 401.
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
     expose:
       - "8082"
     depends_on:
