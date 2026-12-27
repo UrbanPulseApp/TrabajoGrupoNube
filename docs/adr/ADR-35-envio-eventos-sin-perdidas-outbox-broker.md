@@ -82,3 +82,14 @@
   Cuestiones abiertas de la sección 6.6 que afectan a este ADR:
   - Importación del historial de `StatusChange` existente: la propuesta es una tarea única del monolito que lo vuelque en `outbox_events` como eventos `IncidentStatusChanged` sin actor, porque los registros actuales no tienen `actorId`. Falta confirmar si se importa.
   - Tecnología del broker (D-ARQ-01).
+
+  **Nota de implementación (Issue #115, monolito):**
+  - **Tabla `outbox_events`** (migración `V4__create_outbox_events.sql`): `id`, `event_id` (único, el `eventId` del sobre), `event_type`, `exchange`, `routing_key`, `payload` (`jsonb`, el sobre completo de ADR-34), `created_at`, `published_at` (`NULL` mientras está pendiente), `attempts`, `next_attempt_at` y `last_error`. Un índice parcial cubre solo los pendientes.
+  - **Escritura:** `AuditEventPublisher.record` exige una transacción abierta (`Propagation.MANDATORY`) y nunca llama al broker. Por ahora se guardan `IncidentReported` e `IncidentStatusChanged`; el resto del catálogo de ADR-34 queda pendiente.
+  - **Publicador (`OutboxRelay`):** cada segundo (`urbanpulse.outbox.relay.delay-ms`) lee hasta 50 eventos pendientes por `created_at` con `FOR UPDATE SKIP LOCKED`, de modo que dos instancias no publican a la vez el mismo evento. Se detiene en el primer fallo, y los eventos más recientes esperan a que se reintente el que falló. Entre varias instancias el orden no está garantizado; las consultas de la auditoría ordenan por `occurredAt`. Se desactiva con `OUTBOX_RELAY_ENABLED=false`: los eventos se siguen guardando, sin enviarse.
+  - **Confirmaciones:** un evento se marca como publicado solo si el broker lo confirma (*publisher confirms*, 5 s de espera) y al menos una cola lo recibe (`mandatory` y *publisher returns*). Hasta que la auditoría crea su cola, los eventos esperan en la tabla. Si la confirmación se pierde, el evento se envía otra vez.
+  - **Reintentos:** espera de min(2^intentos segundos, 5 minutos) con un *jitter* de ±25 %, sin límite de intentos. El motivo del último fallo queda en `last_error`.
+  - **Purga (`OutboxPurgeJob`):** cada día a las 03:30 borra los eventos publicados hace más de 7 días (`urbanpulse.outbox.purge.cron` y `urbanpulse.outbox.retention-days`). Los pendientes no se borran nunca.
+  - **Métrica:** `outbox.events.pending` (`outbox_events_pending` en Prometheus) cuenta los eventos sin publicar. Solo se expone con el perfil `k6` (ADR-13).
+  - **Health:** `management.health.rabbit.enabled=false`; `/actuator/health` del monolito no depende de RabbitMQ, así que sigue en `UP` con el broker caído.
+  - **Prueba de caída:** `OutboxBrokerOutageTest` pausa un RabbitMQ real, comprueba que el cambio de estado se confirma y que el evento se publica al volver el broker.
