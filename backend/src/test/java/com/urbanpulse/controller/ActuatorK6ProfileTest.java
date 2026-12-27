@@ -33,6 +33,14 @@ class ActuatorK6ProfileTest {
                 .andExpect(content().string(containsString("hikaricp_connections_active")));
     }
 
+    // Name that Prometheus and Grafana see for the outbox.events.pending gauge (ADR-35).
+    @Test
+    void shouldExposeThePendingOutboxEventsToPrometheus() throws Exception {
+        mockMvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("\noutbox_events_pending{")));
+    }
+
     @Test
     void shouldAllowAnonymousMetricsAccess() throws Exception {
         mockMvc.perform(get("/actuator/metrics/jvm.memory.used"))
