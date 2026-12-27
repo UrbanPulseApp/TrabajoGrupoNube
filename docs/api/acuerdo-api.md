@@ -194,6 +194,55 @@ El contexto incluye:
 |---|---|---|
 | `GET /api/analytics/summary` | `OPERATOR`, `ADMIN`, `ANALYST` | Devuelve totales acumulados, desglose por estado, por categoría, por distrito territorial y conteos de los últimos 7 y 30 días. |
 
+### API del microservicio de auditoría (`/api/audit`)
+
+Solo lectura y solo para `AUDITOR` y `ADMIN`. Lo sirve `audit-service`, no el monolito ([#129](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/129), [ADR-36](../adr/ADR-36-base-datos-auditoria-solo-insercion.md), [ADR-37](../adr/ADR-37-rol-auditor-autorizacion-microservicio.md)).
+
+* **Ruta base:** `/api/audit`, en el mismo origen que el resto de la API ([ADR-18](../adr/ADR-18-proxy-entrada-servicios.md)): `http://localhost:8000/api/audit/...` a través del proxy y `http://localhost:5173/api/audit/...` con Vite en desarrollo, que lo reenvía a `http://localhost:8082`.
+* **Autenticación:** `Authorization: Bearer <token>`, con el token de `POST /api/auth/tokens` para la audiencia `urbanpulse-audit` (§2). No acepta la cookie de sesión ni necesita token CSRF.
+
+| Método y ruta | Función |
+|---|---|
+| `GET /api/audit/events` | Lista paginada (§13.2) de los eventos de auditoría. Filtros opcionales y combinables: `type`, `actorId`, `role`, `incidentId`, `from` y `to`. |
+| `GET /api/audit/incidents/{incidentId}/history` | Lista paginada (§13.2) de los eventos de una incidencia. Si no hay eventos de esa incidencia, devuelve una página vacía, no `404`. |
+
+| Parámetro | Rutas | Descripción |
+|---|---|---|
+| `type` | `events` | Tipo de evento exacto, p. ej. `IncidentReported` ([ADR-34](../adr/ADR-34-catalogo-esquema-eventos-auditoria.md)). |
+| `actorId` | `events` | `UUID` de quien provocó el evento. |
+| `role` | `events` | Rol de esa persona en aquel momento, p. ej. `OPERATOR`. |
+| `incidentId` | `events` (filtro) y `history` (en la ruta) | `UUID` de la incidencia. |
+| `from`, `to` | `events` | Rango de fechas. |
+| `page`, `size` | Las dos | Página desde 0 (por defecto 0) y tamaño de 1 a 100 (por defecto 20). |
+
+* **Filtros:** se combinan con «y». Un parámetro vacío (`?type=`) no filtra, y un valor sin coincidencias devuelve una página vacía.
+* **Respuesta:** formato `Page` de §13.2 (`content`, `number`, `size`, `totalElements`, `totalPages`).
+* **Orden:** fijo, del evento más reciente al más antiguo (`occurredAt`) y, a igual fecha, por `eventId`. No admite `sort`.
+* **Fechas:** `from` y `to` filtran por `occurredAt`, con los dos extremos incluidos. Van en ISO-8601 con zona (`2026-12-01T10:00:00Z`); si la zona lleva `+`, hay que codificarlo como `%2B` en la URL.
+* **Errores:** con el formato `ApiError` (§11). `from` posterior a `to`, un UUID o una fecha no válidos, `page` negativo o `size` fuera de 1-100 → `400 BAD_REQUEST` ([ADR-20](../adr/ADR-20-formato-comun-paginacion.md)); sin token o con un token no válido, caducado o de otra audiencia → `401 UNAUTHENTICATED`; otro rol → `403 FORBIDDEN`; un método distinto de `GET` → `405 METHOD_NOT_ALLOWED`.
+* **Caché:** las respuestas llevan `Cache-Control: no-store`.
+
+Ejemplo de evento (un elemento de `content`); `incidentId`, `actorId`, `actorRole` y `correlationId` pueden ser `null`, y `payload` depende del tipo de evento ([ADR-34](../adr/ADR-34-catalogo-esquema-eventos-auditoria.md)):
+
+```json
+{
+  "eventId": "7a2d3b8f-4c95-4d2e-8b63-1e8f9c2a5b02",
+  "eventType": "IncidentStatusChanged",
+  "schemaVersion": 1,
+  "incidentId": "a3d5c7e9-1f2b-4a6c-8e0d-5b7f9a1c3e10",
+  "actorId": "d2c3b4a5-9687-4e4f-8a21-3b5c7d9e1f22",
+  "actorRole": "OPERATOR",
+  "occurredAt": "2026-12-01T10:15:00Z",
+  "receivedAt": "2026-12-01T10:15:01Z",
+  "correlationId": "3a0e5c7b-8d92-4f46-a1ba-7e2f4a6b8d31",
+  "payload": {
+    "previousStatus": "REPORTED",
+    "newStatus": "REJECTED",
+    "reason": "Outside municipal jurisdiction"
+  }
+}
+```
+
 ## 7. Asignaciones (`/api/incidents/{id}/assignments`)
 
 La asignación es un subrecurso cuya existencia depende de la incidencia:
@@ -350,7 +399,7 @@ Formato común de las lecturas masivas ([ADR-20](../adr/ADR-20-formato-comun-pag
 ```
 
 * El ejemplo muestra los campos principales: la página actual se devuelve en `number`, aunque el parámetro de la petición se llame `page`.
-* **Orden estable:** el orden de cada listado termina siempre en `id`, así que dos elementos con la misma fecha conservan su posición entre peticiones y ninguno se repite ni se pierde al pasar de página.
+* **Orden estable:** el orden de cada listado termina siempre en `id` (`eventId` en la auditoría), así que dos elementos con la misma fecha conservan su posición entre peticiones y ninguno se repite ni se pierde al pasar de página.
 * **Listados paginados** ([#113](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/113)):
 
 | Listado | Orden | `sort` |
@@ -359,9 +408,10 @@ Formato común de las lecturas masivas ([ADR-20](../adr/ADR-20-formato-comun-pag
 | `GET /api/incidents/{id}/assignments` | Más reciente primero (`assignedAt`) | No (orden fijo) |
 | `GET /api/notifications/user/{userId}` | Más reciente primero (`createdAt`) | No (orden fijo) |
 | `GET /api/technicians` | Por nombre (`name`) | No (orden fijo) |
+| `GET /api/audit/events` y `GET /api/audit/incidents/{incidentId}/history` | Más reciente primero (`occurredAt`) | No (orden fijo) |
 
 * **Sin paginar, con límite propio:** `GET /api/incidents/map` y `GET /api/opendata/incidents` son capas de mapa (como mucho 5.000 puntos, `limit`); `GET /api/incidents/{id}/attachments` tiene como mucho 4 elementos; `GET /api/incidents/{id}/status-changes` sigue acotado por el ciclo de vida de la incidencia; los contadores y agregados (`unread-count`, `/api/analytics/summary`) no son listados.
-* Los listados nuevos de F3 (reportes) y F5 (auditoría) usan este mismo formato.
+* Los listados nuevos de F3 (reportes) usan este mismo formato.
 
 ## 14. Estructura de respuestas (DTOs)
 

@@ -58,6 +58,9 @@ services:
       URBANPULSE_ADMIN_EMAIL: ${URBANPULSE_ADMIN_EMAIL:-}
       URBANPULSE_ADMIN_PASSWORD: ${URBANPULSE_ADMIN_PASSWORD:-}
       REPORT_GROUPING_RADIUS_METERS: ${REPORT_GROUPING_RADIUS_METERS:-50}
+      # Private key that signs the access tokens for the microservices (ADR-17). If it is empty, the
+      # monolith works, but POST /api/auth/tokens answers 503. Only the monolith receives it.
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
       # Ready for the F4 client (#127) and the outbox publisher (#115).
       CONTEXT_SERVICE_URL: http://context-service:8083
       RABBIT_HOST: rabbitmq
@@ -105,6 +108,9 @@ services:
   # ---------------------------------------------------------------- broker (ADR-16, ADR-35)
   rabbitmq:
     image: rabbitmq:4-management
+    # Fixed name: RabbitMQ stores its data in a directory named after the host. With the random name
+    # Docker gives to each container, `down` + `up` would start an empty broker and lose the queues.
+    hostname: rabbitmq
     profiles: ["audit", "full"]
     restart: unless-stopped
     environment:
@@ -115,7 +121,8 @@ services:
       - "127.0.0.1:${RABBIT_PORT:-5672}:5672"
       - "127.0.0.1:${RABBIT_MANAGEMENT_PORT:-15672}:15672"
     volumes:
-      # Durable queues and persistent messages survive a restart of the container.
+      # Durable queues and persistent messages survive restarting or recreating the container
+      # (the latter needs the fixed hostname above).
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
@@ -166,6 +173,9 @@ services:
       RABBIT_PORT: 5672
       RABBIT_USER: ${RABBIT_USER:-urbanpulse}
       RABBIT_PASSWORD: ${RABBIT_PASSWORD:-urbanpulse}
+      # Public key that verifies the access tokens issued by the monolith (ADR-17). If it is empty,
+      # the service starts and consumes events, but rejects every token with 401.
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
     expose:
       - "8082"
     depends_on:

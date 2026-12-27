@@ -137,7 +137,7 @@ Se pueden combinar perfiles (`--profile app --profile audit`). `--build` vuelve 
 **Reglas para los servicios:**
 
 * **Dentro de Compose, los servicios se llaman por su nombre** (`backend:8080`, `audit-db:5432`, `rabbitmq:5672`), nunca por `localhost`, que dentro de un contenedor es el propio contenedor. Por eso `docker-compose.yml` fija `DATABASE_URL` del backend en vez de tomar el de `.env`.
-* **Imagen:** los tres servicios Spring Boot se construyen con el mismo `docker/spring-boot.Dockerfile`; solo necesitan un `pom.xml` en su carpeta (`backend/`, `audit-service/`, `context-service/`). Los perfiles `audit` y `context` funcionan en cuanto el código de cada servicio esté en `main`.
+* **Imagen:** los tres servicios Spring Boot se construyen con el mismo `docker/spring-boot.Dockerfile`; solo necesitan un `pom.xml` en su carpeta (`backend/`, `audit-service/`, `context-service/`). El perfil `context` funciona en cuanto el código de su servicio esté en `main`.
 * **Health check:** cada servicio debe responder `{"status":"UP"}` en `/actuator/health` sin autenticación, como el monolito. Compose espera a que la base de datos y el broker estén sanos antes de arrancar el servicio que depende de ellos.
 * **Usuarios de base de datos:** `docker/postgres/init-service-roles.sh` crea en el primer arranque el propietario (`*_owner`, ejecuta las migraciones Flyway) y el usuario de la aplicación (`*_app`, sin permisos sobre tablas). Cada servicio concede los permisos de sus tablas en sus migraciones ([ADR-19](adr/ADR-19-base-datos-por-servicio-migraciones.md)).
 * **Sin dependencias duras del monolito:** el backend arranca aunque F4 o el broker no estén levantados (degradación controlada, [ADR-33](adr/ADR-33-degradacion-controlada-contexto-externo.md) y [ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). Si `audit-service` no está levantado, el proxy responde 502 en `/api/audit/**` y el resto sigue funcionando.
@@ -198,7 +198,7 @@ En sus tests, cada servicio aísla su base según ADR-14 y aplica sus migracione
 
 > Al arrancar aparece el aviso *"Flyway upgrade recommended: PostgreSQL 16 is newer than this version of Flyway"*. Spring Boot 2.6 incluye Flyway 8.0, que no está certificado para PostgreSQL 16, pero funciona con nuestras migraciones (ver ADR-19).
 
-> La **integración continua** (`.github/workflows/ci.yml`) ejecuta exactamente `mvn -B verify --file backend/pom.xml` en cada Pull Request hacia `main`, levantando un PostgreSQL 16 como servicio y usando **JDK 11**. Si en local pasa `mvn verify` con JDK 11, debería pasar en CI.
+> La **integración continua** (`.github/workflows/ci.yml`) ejecuta exactamente `mvn -B verify --file backend/pom.xml` en cada Pull Request hacia `main`, levantando un PostgreSQL 16 como servicio y usando **JDK 11**. También ejecuta `mvn -B verify --file audit-service/pom.xml`, cuyos tests arrancan sus propios contenedores (ver [audit-service/README.md](../audit-service/README.md)). Si en local pasa `mvn verify` con JDK 11, debería pasar en CI.
 
 ---
 

@@ -96,6 +96,12 @@
     │       │   ├── application.properties
     │       │   └── data/            # Datasets iniciales (initial-data.json) y datos abiertos municipales (gecor/)
     │       └── test/java/com/urbanpulse/ # Suite de pruebas unitarias y de integración (MockMvc + Security)
+    ├── audit-service/               # Microservicio de auditoría (F5), Maven independiente; ver su README.md
+    │   ├── pom.xml
+    │   └── src/
+    │       ├── main/java/com/urbanpulse/audit/ # api, config, domain, exception, maintenance, messaging, pagination, repository, security, service y tracing
+    │       ├── main/resources/db/migration/    # Migraciones Flyway propias (audit_events, incident_status_history)
+    │       └── test/                # Tests con Testcontainers (necesitan Docker) y contratos JSON de los eventos
     └── frontend/
         ├── .nvmrc
         ├── index.html
@@ -207,7 +213,7 @@
 
 ### Iteración 2: decisiones aceptadas y pendientes de implementar
 
-El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), la emisión de tokens del monolito (ADR-17, sección 4.C) y los reportes ciudadanos con su alta (ADR-25 y ADR-26, secciones 4.A y 4.B; faltan las sugerencias al operador), que ya están implementados:
+El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), la emisión de tokens del monolito (ADR-17, sección 4.C), los reportes ciudadanos con su alta (ADR-25 y ADR-26, secciones 4.A y 4.B; faltan las sugerencias al operador), el proxy de entrada y el broker (ADR-16 y ADR-18) y el microservicio de auditoría (`audit-service/`, ADR-36 y ADR-37; faltan los eventos que publica el monolito, [#115](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/115), y el dashboard, [#131](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/131)), que ya están implementados:
 
 * **Servicios:** el monolito conserva el dominio de incidencias y la sesión; se añaden los microservicios de contexto externo (F4) y de auditoría (F5), cada uno con su propia base de datos PostgreSQL y sus migraciones (ADR-19, ADR-30 y ADR-36). No se comparten tablas, claves foráneas ni entidades entre servicios.
 * **Comunicación:** REST síncrono del monolito a F4 (ADR-31) y eventos durables hacia F5 mediante tabla de salida y broker (ADR-16, ADR-34 y ADR-35). Un proxy de entrada da al frontend un único origen (ADR-18).
