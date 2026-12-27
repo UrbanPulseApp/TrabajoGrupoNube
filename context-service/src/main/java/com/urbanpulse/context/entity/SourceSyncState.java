@@ -43,7 +43,26 @@ public class SourceSyncState {
     @Column(name = "rejected_records", nullable = false)
     private int rejectedRecords;
 
+    @Column(name = "resource_url", length = 500)
+    private String resourceUrl;
+
+    @Column(name = "license", length = 100)
+    private String license;
+
+    @Column(name = "attribution", length = 200)
+    private String attribution;
+
+    @Column(name = "etag", length = 255)
+    private String etag;
+
+    @Column(name = "published_at")
+    private Instant publishedAt;
+
     protected SourceSyncState() {
+    }
+
+    public SourceSyncState(String source) {
+        this(source, null, null, null, SyncResult.PENDING, 0, 0);
     }
 
     public SourceSyncState(String source, Instant lastAttemptAt, Instant lastSuccessAt,
@@ -55,6 +74,33 @@ public class SourceSyncState {
         this.result = result;
         this.validRecords = validRecords;
         this.rejectedRecords = rejectedRecords;
+    }
+
+    public void recordSnapshot(Instant checkedAt, String resourceVersion, int validRecords, int rejectedRecords) {
+        recordUnchanged(checkedAt);
+        this.resourceVersion = resourceVersion;
+        this.validRecords = validRecords;
+        this.rejectedRecords = rejectedRecords;
+    }
+
+    public void recordUnchanged(Instant checkedAt) {
+        this.lastAttemptAt = checkedAt;
+        this.lastSuccessAt = checkedAt;
+        this.result = SyncResult.SUCCESS;
+    }
+
+    public void recordFailure(Instant attemptedAt) {
+        this.lastAttemptAt = attemptedAt;
+        this.result = SyncResult.FAILURE;
+    }
+
+    public void updateProvenance(String resourceUrl, String license, String attribution, String etag,
+                                 Instant publishedAt) {
+        this.resourceUrl = resourceUrl;
+        this.license = license;
+        this.attribution = attribution;
+        this.etag = etag;
+        this.publishedAt = publishedAt;
     }
 
     public UUID getId() {
@@ -87,5 +133,25 @@ public class SourceSyncState {
 
     public int getRejectedRecords() {
         return rejectedRecords;
+    }
+
+    public String getResourceUrl() {
+        return resourceUrl;
+    }
+
+    public String getLicense() {
+        return license;
+    }
+
+    public String getAttribution() {
+        return attribution;
+    }
+
+    public String getEtag() {
+        return etag;
+    }
+
+    public Instant getPublishedAt() {
+        return publishedAt;
     }
 }
