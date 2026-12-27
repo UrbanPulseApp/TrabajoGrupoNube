@@ -26,4 +26,9 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
             + "LIMIT :batchSize "
             + "FOR UPDATE SKIP LOCKED", nativeQuery = true)
     List<OutboxEvent> findPendingForUpdate(@Param("batchSize") int batchSize);
+
+    /** Whether an event that already failed is waiting for its next attempt. */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM outbox_events "
+            + "WHERE published_at IS NULL AND attempts > 0 AND next_attempt_at > now())", nativeQuery = true)
+    boolean existsWaitingForRetry();
 }
