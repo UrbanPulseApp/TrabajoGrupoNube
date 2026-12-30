@@ -24,7 +24,7 @@ export async function getIncident(id, signal) {
 export function filterParams(filters = {}) {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {
-        if (value !== undefined && value !== null && value !== "" && value !== false) params.set(key, value);
+        if (value !== undefined && value !== null && value !== false && String(value) !== "") params.set(key, value);
     });
     return params;
 }

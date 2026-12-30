@@ -1,0 +1,8 @@
+/* Reparto en barras horizontales: el valor va siempre escrito, la barra solo ayuda a comparar */
+.bar-list { display: grid; gap: 12px; }
+.bar-list li { display: grid; grid-template-columns: minmax(90px, 160px) 1fr minmax(34px, auto) 40px; gap: 12px; align-items: center; }
+.bar-name { font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { height: 8px; background: var(--sunken); border-radius: 1px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: var(--brand); border-radius: 1px; transition: width 0.4s var(--ease); }
+.bar-list b { text-align: right; font-weight: 700; }
+.bar-list small { text-align: right; color: var(--muted); }

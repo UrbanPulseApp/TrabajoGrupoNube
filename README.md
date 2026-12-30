@@ -27,7 +27,7 @@ Queda **fuera del alcance** de esta versión (visión futura del producto, no im
 
 La arquitectura parte de un **monolito sencillo** y solo se incorporan nuevos componentes ante un problema observable y una decisión arquitectónica documentada.
 
-La **iteración 2** está en implementación: panel para operadores y técnicos, imágenes en Cloudinary (ya disponible), unificación de reportes ciudadanos y microservicios de contexto externo y de auditoría. El diseño está aprobado por el cliente y el avance se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
+La **iteración 2** está en implementación: panel para operadores y técnicos e imágenes en Cloudinary (ya disponibles), unificación de reportes ciudadanos y microservicios de contexto externo y de auditoría. El diseño está aprobado por el cliente y el avance se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 
 ---
 
@@ -44,6 +44,7 @@ La **iteración 2** está en implementación: panel para operadores y técnicos,
 - **Asignaciones**: flujo para asignar y cerrar trabajos municipales a departamentos y técnicos.
 - **Contexto urbano enriquecido**: geocodificación, variables ambientales (clima) y estado del tráfico, con *fallbacks* documentados ante indisponibilidad.
 - **Cuentas y permisos**: registro ciudadano, inicio/cierre de sesión y autorización por rol (`CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`, `AUDITOR`).
+- **Panel municipal**: indicadores, mapa y lista de trabajo con los mismos filtros, para operadores, técnicos y administradores. El técnico ve primero lo que tiene asignado.
 - **Analítica**: indicadores y métricas territoriales para operadores, administradores y analistas.
 - **Notificaciones**: avisos asociados a la operación municipal.
 - **Tratamiento resiliente de errores**: respuestas de API estandarizadas (`ApiError`) con trazabilidad mediante UUID (`requestId`), sin exponer trazas internas.
