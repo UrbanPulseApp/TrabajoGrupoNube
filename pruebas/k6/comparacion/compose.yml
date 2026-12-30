@@ -1,0 +1,73 @@
+# Isolated stack for the k6 architecture comparison (issue #158). Local measurements only.
+#
+# It uses its own Compose project (urbanpulse-k6), volumes and ports, so the development database is
+# never touched. The backend image is a parameter: every version is measured with the same JVM,
+# memory limit, PostgreSQL and Prometheus configuration.
+#
+#   docker build -t urbanpulse-k6/backend:<label> -f docker/spring-boot.Dockerfile <version>/backend
+#   BACKEND_IMAGE=urbanpulse-k6/backend:<label> docker compose -f pruebas/k6/comparacion/compose.yml up -d
+name: urbanpulse-k6
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: urbanpulse_k6
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d urbanpulse_k6"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE to the version to measure}
+    environment:
+      SPRING_PROFILES_ACTIVE: k6
+      DATABASE_URL: jdbc:postgresql://postgres:5432/urbanpulse_k6
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    # Fixed limit: the image sizes the heap as 75 % of it (1.5 GB).
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:8081:8080"
+    # The default configuration logs every SQL statement, so the log is rotated.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "2"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=90d"
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ../../observabilidad/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../observabilidad/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+volumes:
+  postgres_data:
+  prometheus_data:
+  grafana_data:
