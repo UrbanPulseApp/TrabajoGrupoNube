@@ -5,11 +5,13 @@ import { useMapEvents } from "react-leaflet";
 import {
   ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Layers, List, LocateFixed, Map as MapIcon, Plus, RefreshCw, Search, SearchX, SlidersHorizontal, TriangleAlert, X,
 } from "lucide-react";
-import { getMapIncidents } from "../services/IncidentService.js";
 import {
-  CATEGORIES, DONE_STATUSES, MALAGA_CENTER, OPEN_STATUSES, STATUSES, STATUS_LABEL,
+  CATEGORIES, DONE_STATUSES, MALAGA_CENTER, OPEN_STATUSES, STATUSES,
 } from "../lib/incidentMeta.js";
+import useDebounced from "../lib/useDebounced.js";
 import useDocumentTitle from "../lib/useDocumentTitle.js";
+import useMapIncidents from "../lib/useMapIncidents.js";
+import useSelectedIncident from "../lib/useSelectedIncident.js";
 import { useToast } from "../context/ToastContext.jsx";
 import MapSurface from "../components/map/MapSurface.jsx";
 import IncidentMarkersLayer from "../components/map/IncidentMarkersLayer.jsx";
@@ -20,7 +22,10 @@ import { CategoryIcon } from "../components/ui/icons.jsx";
 import "./ExplorePage.css";
 
 const PAGE_SIZE = 40;
-const SCOPES = [["all", "Todas"], ["open", "Activas"], ["done", "Resueltas"]];
+const SCOPES = [["open", "Activas"], ["done", "Resueltas"], ["all", "Todas"]];
+const SCOPE_STATUSES = { open: OPEN_STATUSES, done: DONE_STATUSES, all: [] };
+// El mapa muestra por defecto solo las incidencias activas (ADR-24)
+const DEFAULT_SCOPE = "open";
 
 function DeselectOnMapClick({ onDeselect }) {
   useMapEvents({ click: onDeselect });
@@ -44,11 +49,8 @@ export default function ExplorePage() {
   useDocumentTitle("Mapa de incidencias");
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const [incidents, setIncidents] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-  const [scope, setScope] = useState("all");
+  const [scope, setScope] = useState(DEFAULT_SCOPE);
   const [category, setCategory] = useState("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [hoveredId, setHoveredId] = useState(null);
@@ -66,40 +68,21 @@ export default function ExplorePage() {
 
   const selectedId = params.get("i");
 
-  const load = useCallback((signal) => {
-    setLoading(true);
-    setError("");
-    return getMapIncidents(signal)
-      .then(setIncidents)
-      .catch((loadError) => { if (loadError.name !== "AbortError") setError(loadError.message); })
-      .finally(() => { if (!signal?.aborted) setLoading(false); });
-  }, []);
+  const search = useDebounced(query.trim());
+  const filters = useMemo(() => ({ status: SCOPE_STATUSES[scope], q: search }), [scope, search]);
+  const { incidents, totalInBounds, truncated, loaded, loading, error, reload } = useMapIncidents(map, filters);
+  const firstLoad = loading && !loaded;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal);
-    return () => controller.abort();
-  }, [load]);
-
-  const scoped = useMemo(() => {
-    const search = query.trim().toLocaleLowerCase("es");
-    return incidents.filter((incident) => {
-      if (scope === "open" && !OPEN_STATUSES.includes(incident.status)) return false;
-      if (scope === "done" && !DONE_STATUSES.includes(incident.status)) return false;
-      if (!search) return true;
-      return `${incident.title} ${incident.description}`.toLocaleLowerCase("es").includes(search);
-    });
-  }, [incidents, query, scope]);
-
+  // La categoría se aplica aquí para poder decir cuántas hay de cada una en la zona
   const categoryCounts = useMemo(() => {
     const counts = {};
-    scoped.forEach((incident) => { counts[incident.category] = (counts[incident.category] || 0) + 1; });
+    incidents.forEach((incident) => { counts[incident.category] = (counts[incident.category] || 0) + 1; });
     return counts;
-  }, [scoped]);
+  }, [incidents]);
 
-  const filtered = useMemo(() => (category ? scoped.filter((incident) => incident.category === category) : scoped), [scoped, category]);
-  const openCount = useMemo(() => filtered.filter((incident) => OPEN_STATUSES.includes(incident.status)).length, [filtered]);
-  const selected = useMemo(() => incidents.find((incident) => incident.id === selectedId) || null, [incidents, selectedId]);
+  const filtered = useMemo(() => (category ? incidents.filter((incident) => incident.category === category) : incidents), [incidents, category]);
+  const total = category ? filtered.length : totalInBounds;
+  const selected = useSelectedIncident(selectedId, incidents);
   const activeId = hoveredId || selectedId;
 
   const select = useCallback((id) => {
@@ -123,21 +106,19 @@ export default function ExplorePage() {
     map.flyTo([incident.latitude, incident.longitude], Math.max(map.getZoom(), 16), { duration: 0.6 });
   }, [map, keepVisible]);
 
-  // Ajuste inicial: al enlace profundo (?i=…) o a todas las incidencias
+  // Vista inicial: Málaga o, con un enlace profundo (?i=…), esa incidencia
   useEffect(() => {
-    if (!map || loading || fitted.current) return;
+    if (!map || fitted.current) return;
+    if (selectedId && !selected) return;
     fitted.current = true;
-    const target = incidents.find((incident) => incident.id === selectedId);
-    if (target) {
-      map.setView([target.latitude, target.longitude], 16, { animate: false });
-      keepVisible(target);
-    } else if (incidents.length > 0) {
-      const bounds = L.latLngBounds(incidents.map((incident) => [incident.latitude, incident.longitude]));
-      map.fitBounds(bounds, { padding: [70, 70], maxZoom: 15, animate: false });
-    }
-  }, [map, loading, incidents, selectedId, keepVisible]);
+    if (selected) map.setView([selected.latitude, selected.longitude], 16, { animate: false });
+  }, [map, selectedId, selected]);
 
-  useEffect(() => { if (selected && fitted.current) keepVisible(selected); }, [selected, keepVisible]);
+  const selectedLatitude = selected?.latitude;
+  const selectedLongitude = selected?.longitude;
+  useEffect(() => {
+    if (selectedLatitude !== undefined && fitted.current) keepVisible({ latitude: selectedLatitude, longitude: selectedLongitude });
+  }, [selectedLatitude, selectedLongitude, keepVisible]);
 
   // Al seleccionar en el mapa, la tarjeta correspondiente entra en pantalla
   useEffect(() => {
@@ -171,7 +152,7 @@ export default function ExplorePage() {
     track.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     return () => { cancelAnimationFrame(frame); observer.disconnect(); track.removeEventListener("scroll", onScroll); };
-  }, [syncEdges, listOpen, loading]);
+  }, [syncEdges, listOpen, firstLoad]);
 
   useEffect(() => { syncEdges(); }, [syncEdges, filtered, visibleCount]);
 
@@ -242,9 +223,9 @@ export default function ExplorePage() {
     return () => panel.removeEventListener("toggle", place);
   }, []);
 
-  const clearFilters = () => { setQuery(""); setScope("all"); setCategory(""); };
-  const hasFilters = query || scope !== "all" || category;
-  const activeFilterCount = (scope !== "all" ? 1 : 0) + (category ? 1 : 0);
+  const clearFilters = () => { setQuery(""); setScope(DEFAULT_SCOPE); setCategory(""); };
+  const hasFilters = query || scope !== DEFAULT_SCOPE || category;
+  const activeFilterCount = (scope !== DEFAULT_SCOPE ? 1 : 0) + (category ? 1 : 0);
   const shown = filtered.slice(0, visibleCount);
 
   return (
@@ -254,9 +235,9 @@ export default function ExplorePage() {
           <div className="explore-title">
             <h1>Incidencias</h1>
             <p className="explore-count mono" aria-live="polite">
-              {loading ? "cargando…" : `${filtered.length} ${filtered.length === 1 ? "aviso" : "avisos"} · ${openCount} ${openCount === 1 ? "abierto" : "abiertos"}`}
+              {firstLoad ? "cargando…" : `${total.toLocaleString("es-ES")} ${total === 1 ? "aviso" : "avisos"} en esta zona`}
             </p>
-            <button type="button" className="btn btn-ghost btn-icon btn-sm explore-refresh" onClick={() => load()} disabled={loading} aria-label="Actualizar incidencias" title="Actualizar">
+            <button type="button" className="btn btn-ghost btn-icon btn-sm explore-refresh" onClick={reload} disabled={loading} aria-label="Actualizar incidencias" title="Actualizar">
               <RefreshCw size={15} className={loading ? "spin" : ""} aria-hidden="true" />
             </button>
           </div>
@@ -283,7 +264,7 @@ export default function ExplorePage() {
             <fieldset className="filters-group">
               <legend>Categoría</legend>
               <div className="filters-categories" role="group" aria-label="Filtrar por categoría">
-                <button type="button" className="chip" aria-pressed={category === ""} onClick={() => setCategory("")}>Todas <span className="chip-count">{scoped.length}</span></button>
+                <button type="button" className="chip" aria-pressed={category === ""} onClick={() => setCategory("")}>Todas <span className="chip-count">{incidents.length}</span></button>
                 {CATEGORIES.map(([value, label]) => (
                   <button key={value} type="button" className="chip" aria-pressed={category === value} onClick={() => setCategory(category === value ? "" : value)}>
                     <CategoryIcon category={value} />{label}<span className="chip-count">{categoryCounts[value] || 0}</span>
@@ -292,45 +273,45 @@ export default function ExplorePage() {
               </div>
             </fieldset>
             <div className="filters-foot">
-              <span className="mono">{filtered.length} resultados</span>
+              <span className="mono">{total.toLocaleString("es-ES")} en esta zona</span>
               <button type="button" className="link-button" onClick={clearFilters} disabled={!hasFilters}>Quitar filtros</button>
             </div>
           </div>
         </div>
 
         <div className="explore-list" id="explore-list" hidden={!listOpen}>
-          {!loading && !error && shown.length > 0 && (
+          {!firstLoad && !error && shown.length > 0 && (
             <>
               <button ref={prevRef} type="button" className="strip-arrow is-prev" onClick={() => scrollStrip(-1)} disabled={edges.start} aria-label="Incidencias anteriores"><ChevronLeft size={18} aria-hidden="true" /></button>
               <button ref={nextRef} type="button" className="strip-arrow is-next" onClick={() => scrollStrip(1)} disabled={edges.end} aria-label="Más incidencias"><ChevronRight size={18} aria-hidden="true" /></button>
             </>
           )}
           <div className="explore-track" ref={listRef} data-start={edges.start} data-end={edges.end}>
-            {loading && <ul>{[0, 1, 2, 3, 4].map((key) => <IncidentCardSkeleton key={key} />)}</ul>}
+            {firstLoad && <ul>{[0, 1, 2, 3, 4].map((key) => <IncidentCardSkeleton key={key} />)}</ul>}
             {!loading && error && (
-              <StateBox icon={TriangleAlert} title="No se pudieron cargar las incidencias" error action={<button type="button" className="btn btn-outline btn-sm" onClick={() => load()}>Reintentar</button>}>
+              <StateBox icon={TriangleAlert} title="No se pudieron cargar las incidencias" error action={<button type="button" className="btn btn-outline btn-sm" onClick={reload}>Reintentar</button>}>
                 {error} Comprueba que el backend esté iniciado en el puerto 8080.
               </StateBox>
             )}
-            {!loading && !error && filtered.length === 0 && (
+            {!firstLoad && !error && filtered.length === 0 && (
               <StateBox
                 icon={hasFilters ? SearchX : MapIcon}
-                title={hasFilters ? "Ninguna incidencia coincide" : "Aún no hay incidencias"}
+                title={hasFilters ? "Ninguna incidencia coincide en esta zona" : "No hay incidencias activas en esta zona"}
                 action={hasFilters
                   ? <button type="button" className="btn btn-outline btn-sm" onClick={clearFilters}>Quitar filtros</button>
-                  : <Link className="btn btn-accent btn-sm" to="/reportar"><Plus size={16} aria-hidden="true" /> Reportar la primera</Link>}
+                  : <Link className="btn btn-accent btn-sm" to="/reportar"><Plus size={16} aria-hidden="true" /> Reportar incidencia</Link>}
               >
-                {hasFilters ? "Prueba con otra búsqueda o con otra categoría." : "Cuando alguien comunique un aviso aparecerá aquí y en el mapa."}
+                {hasFilters ? "Prueba con otros filtros, o mueve o aleja el mapa." : "Mueve o aleja el mapa para ver otras zonas."}
               </StateBox>
             )}
-            {!loading && !error && shown.length > 0 && (
+            {!firstLoad && !error && shown.length > 0 && (
               <ul>
                 {shown.map((incident) => (
                   <IncidentCard key={incident.id} incident={incident} selected={incident.id === selectedId} onLocate={locateOnMap} onHover={setHoveredId} />
                 ))}
               </ul>
             )}
-            {!loading && filtered.length > shown.length && (
+            {!error && filtered.length > shown.length && (
               <div className="explore-more"><button type="button" className="btn btn-outline btn-sm" onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}>Mostrar más ({filtered.length - shown.length})</button></div>
             )}
           </div>
@@ -352,7 +333,12 @@ export default function ExplorePage() {
         </div>
         <Legend />
         {selected && <IncidentPreview incident={selected} onClose={() => select(null)} />}
-        {!loading && !error && incidents.length === 0 && <div className="map-empty-note">Aún no hay incidencias registradas.</div>}
+        {truncated && (
+          <div className="map-empty-note" role="status">
+            Se muestran las {incidents.length.toLocaleString("es-ES")} más recientes de {totalInBounds.toLocaleString("es-ES")}. Acércate o filtra para verlas todas.
+          </div>
+        )}
+        {!firstLoad && !error && incidents.length === 0 && <div className="map-empty-note">No hay incidencias en esta zona.</div>}
       </section>
 
       <button type="button" className="btn btn-primary explore-toggle" onClick={() => setView((current) => (current === "map" ? "list" : "map"))}>

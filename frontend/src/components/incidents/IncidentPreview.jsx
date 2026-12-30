@@ -18,7 +18,9 @@ export default function IncidentPreview({ incident, onClose }) {
       <h3 className="map-preview-title">
         <Link to={`/incidencias/${incident.id}`} className="map-preview-link">{incident.title}</Link>
       </h3>
-      <p className="map-preview-desc clamp-3">{incident.description}</p>
+      {incident.description === undefined
+        ? <span className="skeleton" style={{ height: 40 }} aria-hidden="true" />
+        : incident.description && <p className="map-preview-desc clamp-3">{incident.description}</p>}
       <div className="map-preview-foot">
         <CategoryBadge category={incident.category} />
         <Link className="btn btn-primary btn-sm" to={`/incidencias/${incident.id}`}>Ver incidencia <ArrowRight size={16} aria-hidden="true" /></Link>

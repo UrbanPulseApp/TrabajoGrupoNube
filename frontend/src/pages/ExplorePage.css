@@ -107,7 +107,6 @@
   background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); font-weight: 600; font-size: 0.875rem;
 }
 .explore .map-legend { left: auto; right: 10px; bottom: 26px; }
-.explore .map-tools { top: 10px; }
 
 /* ---------- Móvil: cabecera fija y se alterna lista / mapa ---------- */
 @media (max-width: 899px) {

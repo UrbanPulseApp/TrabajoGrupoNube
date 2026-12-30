@@ -19,11 +19,19 @@ export async function getIncident(id, signal) {
     return response.json();
 }
 
-// Todas las incidencias con coordenadas (el backend limita a 5.000, las más recientes primero).
-export async function getMapIncidents(signal) {
-    const params = new URLSearchParams({
-        minLatitude: "-90", maxLatitude: "90", minLongitude: "-180", maxLongitude: "180", limit: "5000",
+// Query parameters of the common filters (list, map and indicators). Empty values do not filter and the
+// lists (status, category) travel separated by commas.
+export function filterParams(filters = {}) {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== "" && value !== false) params.set(key, value);
     });
+    return params;
+}
+
+// Incidents of the visible area with the common filters (ADR-24): { items, totalInBounds, truncated }.
+export async function getMapIncidents(area, filters = {}, signal) {
+    const params = filterParams({ ...filters, ...area });
     const response = await apiFetch(`${API_URL}/map?${params.toString()}`, { signal });
     if (!response.ok) {
         throw await responseError(response, "No se pudieron cargar las incidencias del mapa");
@@ -32,11 +40,7 @@ export async function getMapIncidents(signal) {
 }
 
 export async function getIncidents(filters = {}, signal) {
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => {
-        if (value !== undefined && value !== null && value !== "") params.set(key, value);
-    });
-    const response = await apiFetch(`${API_URL}?${params.toString()}`, { signal });
+    const response = await apiFetch(`${API_URL}?${filterParams(filters).toString()}`, { signal });
     if (!response.ok) {
         throw await responseError(response, "No se pudo cargar el listado de incidencias");
     }
