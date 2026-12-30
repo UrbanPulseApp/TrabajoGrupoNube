@@ -285,7 +285,7 @@ El backend se ejecuta aquí en un contenedor con Java 11, no como JAR con Java 1
 **Carga ajena.** El equipo no estaba dedicado a las pruebas:
 
 - Una primera serie del experimento 2 y la tercera pasada del 1 coincidieron con otro programa que usaba CPU. Se repitieron completas y las tablas usan solo la segunda serie. En la primera, una pasada a 600 it/s y otra a 700 it/s superaron los 500 ms.
-- En la segunda serie, las segundas pasadas de **800 y 1.000 it/s** coincidieron con el arranque de otros programas y la CPU del equipo llegó al 99–100 %. Se mantienen en la tabla, pero **conviene repetirlas** antes de comparar.
+- En la segunda serie, las segundas pasadas de 800 y 1.000 it/s coincidieron con el arranque de otros programas y la CPU del equipo llegó al 99–100 %. Dieron un $p95$ de 2.306 ms (4.257 descartes y 1.296 peticiones fallidas) y de 5.273 ms (16.425 descartes). **Las tablas usan su repetición**, hecha el mismo día tras un reinicio y un calentamiento nuevos. Durante la repetición el navegador seguía abierto y usaba casi 2 núcleos.
 
 ### 8.2. Experimento 1: línea base (5.000 incidencias, 10 VUs)
 
@@ -312,14 +312,14 @@ Todas las operaciones cumplen el SLO. Sin pausa, el equipo trabaja al 87–94 % 
 | 600 | 600,0 (599,9–600,0) | 3,3 (3,1–3,7) | 10,9 (8,6–14,4) | 14,4 / 9,5 / 8,6 | 66,1 (19,3–152,7) | 0 (0–0) | 0 |
 | 700 | 700,0 (699,9–700,0) | 3,5 (3,1–3,8) | 29,5 (6,6–67,8) | 67,8 / 6,6 / 14,2 | 86,5 (13,1–213,7) | 0 (0–0) | 0 |
 | 750 | 749,9 (749,9–750,0) | 3,3 (2,6–3,8) | 13,3 (6,0–22,9) | 6,0 / 22,9 / 11,2 | 59,8 (11,9–119,4) | 0 (0–0) | 0 |
-| 800 | 776,3 (728,9–800,0) | 257,9 (2,7–766,7) | 783,7 (14,0–2.306,3) | 30,9 / 2.306,3 / 14,0 | 1.159,4 (153,7–3.126,4) | 1.419 (0–4.257) | 1296 |
-| 1000 | 898,1 (694,5–999,9) | 338,2 (3,2–1.007,6) | 1.781,7 (13,1–5.273,2) | 13,1 / 5.273,2 / 58,9 | 2.370,1 (46,8–6.872,4) | 5.475 (0–16.425) | 0 |
+| 800 | 799,9 (799,7–800,0) | 4,0 (2,7–4,9) | 21,5 (14,0–30,9) | 30,9 / 19,5 / 14,0 | 133,2 (47,8–198,0) | 0 (0–0) | 0 |
+| 1000 | 992,1 (976,5–999,9) | 5,6 (3,2–9,9) | 485,1 (13,1–1.383,1) | 13,1 / 1.383,1 / 58,9 | 640,6 (46,8–1.684,1) | 470 (0–1.409) | 0 |
 | 1200 | 1.155,8 (1.131,0–1.199,9) | 18,4 (3,7–47,6) | 885,9 (18,2–1.403,0) | 18,2 / 1.236,6 / 1.403,0 | 1.179,3 (56,9–1.833,9) | 2.220 (0–4.103) | 0 |
 | 1500 | 1.486,8 (1.478,7–1.499,9) | 4,8 (3,7–7,1) | 482,6 (32,9–805,7) | 32,9 / 805,7 / 609,2 | 709,4 (85,2–1.068,5) | 733 (0–1.108) | 0 |
 
-- **Hasta 750 it/s** las tres pasadas cumplen el SLO, sin descartes ni errores.
-- **A 800 y 1.000 it/s** cumplen dos de tres. La que falla en cada tasa es la que coincidió con otros programas, y todas las peticiones fallidas son de la de 800 it/s.
-- **A 1.200 y 1.500 it/s** cumple una de tres, y en las que fallan HikariCP llega a unas 189 peticiones en espera. El límite estable está entre 750 y 1.200 it/s; con estos datos no se puede precisar más.
+- **Hasta 800 it/s** las tres pasadas cumplen el SLO, sin descartes ni errores.
+- **A 1.000 it/s** cumplen dos de tres. La segunda también falló al repetirla ($p95$ de 1.383 ms y 1.409 descartes), con la CPU del equipo al 94 %.
+- **A 1.200 y 1.500 it/s** cumple una de tres, y en las que fallan HikariCP llega a unas 189 peticiones en espera. El límite estable está en torno a 800 it/s: a partir de 1.000 it/s el resultado depende de la pasada.
 
 ### 8.4. Experimento 3: pico de 800 it/s con y sin mapa
 
@@ -367,8 +367,8 @@ Todas las operaciones cumplen el SLO. Sin pausa, el equipo trabaja al 87–94 % 
 | exp2-600 | 7,9 (6,8–9,1) | 15,3 (10,6–20,9) | 154 (101–250) | 3 (2–4) | 0 (0–0) | 0,8 (0,7–0,9) | 51 (46–55) |
 | exp2-700 | 9,3 (8,4–9,9) | 20,5 (11,7–32,5) | 154 (100–255) | 6 (3–9) | 6 (0–17) | 1,3 (0,9–1,7) | 56 (53–61) |
 | exp2-750 | 8,8 (6,9–10,0) | 14,5 (11,9–17,6) | 167 (103–261) | 6 (2–10) | 15 (0–46) | 1,3 (1,1–1,4) | 54 (42–63) |
-| exp2-800 | 20,4 (9,0–39,2) | 31,8 (16,8–53,0) | 172 (117–261) | 8 (4–10) | 99 (0–189) | 2,4 (1,1–4,1) | 73 (50–100) |
-| exp2-1000 | 21,5 (11,4–38,2) | 37,7 (19,2–65,8) | 235 (139–317) | 8 (4–10) | 69 (0–189) | 2,6 (1,2–4,9) | 77 (62–99) |
+| exp2-800 | 11,6 (9,0–13,0) | 20,2 (16,8–25,7) | 139 (117–164) | 7 (4–10) | 36 (0–108) | 1,6 (1,1–2,1) | 66 (50–78) |
+| exp2-1000 | 17,3 (11,4–25,5) | 32,4 (19,2–49,8) | 205 (139–317) | 8 (4–10) | 69 (0–188) | 1,8 (1,2–2,7) | 76 (62–94) |
 | exp2-1200 | 20,3 (15,2–26,0) | 36,2 (20,4–46,2) | 208 (135–271) | 9 (6–10) | 126 (0–189) | 2,4 (1,6–3,3) | 80 (72–90) |
 | exp2-1500 | 20,7 (18,5–22,3) | 36,2 (26,0–48,4) | 224 (142–318) | 8 (4–10) | 126 (0–189) | 2,5 (2,2–3,0) | 83 (79–89) |
 | exp3-control | 7,1 (6,6–8,1) | 27,2 (23,5–32,9) | 150 (120–169) | 10 (10–10) | 189 (189–189) | 0,7 (0,6–0,8) | 36 (34–39) |
@@ -386,7 +386,6 @@ Micrometer se lee cada 5 s, por lo que puede perder picos más cortos. El baseli
 
 ### 8.7. Pendiente
 
-1. Repetir las segundas pasadas de 800 y 1.000 it/s del baseline con el equipo sin otros programas.
-2. Fijar el commit final y medirlo con el perfil `full` en este equipo, con el mismo método.
-3. Añadir la comparación, la tasa de aciertos de la caché, los eventos pendientes y las capturas de Grafana.
-4. Confirmar con los autores los datos del entorno A o indicar que no se conservan.
+1. Fijar el commit final y medirlo con el perfil `full` en este equipo, con el mismo método.
+2. Añadir la comparación, la tasa de aciertos de la caché, los eventos pendientes y las capturas de Grafana.
+3. Confirmar con los autores los datos del entorno A o indicar que no se conservan.
