@@ -91,3 +91,5 @@
   - Qué indicadores considera imprescindibles el cliente para operadores y para técnicos.
 
 - **Nota de implementación (Issue #120):** los filtros comunes son `IncidentFilterRequest`, `IncidentFilterResolver` e `IncidentSpecifications`, y ya los usan `GET /api/incidents` y `GET /api/incidents/map`. «Sin distrito» se pide con `district=NONE`.
+
+- **Nota de implementación (Issue #121):** `GET /api/dashboard/summary` usa la misma `Specification` que la lista y el mapa, así que los números coinciden con lo que se ve. Los hechos del periodo (altas, resoluciones y tiempos medios) usan la fecha de cada hecho y no aplican el filtro de estado. Las sugerencias de agrupación pendientes se añadirán cuando existan sus endpoints ([#118](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/118)).
