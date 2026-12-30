@@ -12,6 +12,9 @@
 #   docker compose --profile app up -d --build
 #   docker compose --profile full up -d --build
 #
+# With COMPOSE_PROFILES=app in the root .env, `docker compose up -d --build` starts the database,
+# the backend and the frontend without passing --profile.
+#
 # Configuration comes from the root .env (see .env.example); the defaults below are only for
 # local development. Containers talk to each other by Compose service name (backend, audit-db,
 # rabbitmq...), never by localhost. See docs/development.md §2.6 and docs/deployment.md.

@@ -6,6 +6,8 @@ Frontend de UrbanPulse: mapa de incidencias, ficha de cada aviso, asistente de r
 
 ## Desarrollo local
 
+Estos pasos son para programar. Para mostrar la aplicación entera con un solo comando de Docker, consulta la [puesta en marcha](../README.md#puesta-en-marcha).
+
 1. Inicia el backend Spring Boot en `http://localhost:8080`.
 2. Desde esta carpeta instala las dependencias y arranca Vite:
 
