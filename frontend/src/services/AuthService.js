@@ -1,4 +1,4 @@
-import { apiFetch, responseError } from "./ApiClient.js";
+import { apiFetch, clearCsrfToken, responseError } from "./ApiClient.js";
 import { clearServiceTokens } from "./ServiceTokenService.js";
 
 export async function getCsrfToken() {
@@ -25,6 +25,27 @@ export async function login(credentials) {
   return response.json();
 }
 
+// Roles of the demo login. Empty when it is disabled (404) or the request fails: the normal login does not depend on it.
+export async function getDemoRoles() {
+  try {
+    const response = await apiFetch("/api/auth/demo-accounts");
+    if (!response.ok) return [];
+    return (await response.json()).map((account) => account.role);
+  } catch {
+    return [];
+  }
+}
+
+export async function demoLogin(role) {
+  const response = await apiFetch("/api/auth/demo-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role }),
+  });
+  if (!response.ok) throw await responseError(response, "No se pudo entrar con ese rol");
+  return response.json();
+}
+
 export async function registerCitizen(account) {
   await getCsrfToken();
 
@@ -43,4 +64,5 @@ export async function logout() {
   await getCsrfToken();
   const response = await apiFetch("/api/auth/logout", { method: "POST" });
   if (!response.ok && response.status !== 204) throw await responseError(response, "No se pudo cerrar sesión");
+  clearCsrfToken();
 }

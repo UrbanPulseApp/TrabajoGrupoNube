@@ -109,6 +109,9 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
                 .antMatchers(METRICS_ENDPOINTS).access(publicMetrics ? "permitAll" : "hasRole('ADMIN')")
                 .antMatchers("/actuator/**").hasRole("ADMIN")
                 .antMatchers("/api/auth/csrf", "/api/auth/login", "/api/users/**").permitAll()
+                // Demo login: the endpoints only exist when it is enabled (DemoLoginController); otherwise, 404.
+                .antMatchers(HttpMethod.GET, "/api/auth/demo-accounts").permitAll()
+                .antMatchers(HttpMethod.POST, "/api/auth/demo-login").permitAll()
                 .antMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .antMatchers(HttpMethod.GET, "/api/incidents", "/api/incidents/*",
                         "/api/incidents/map",

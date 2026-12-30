@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff, LogOut, TriangleAlert } from "lucide-react";
-import { login, registerCitizen } from "../services/AuthService.js";
+import { demoLogin, login, registerCitizen } from "../services/AuthService.js";
 import { ROLE_LABEL, useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import useDocumentTitle from "../lib/useDocumentTitle.js";
+import DemoLogin from "../components/auth/DemoLogin.jsx";
 import BrandMark from "../components/ui/BrandMark.jsx";
 import ThemeToggle from "../components/layout/ThemeToggle.jsx";
 import "./LoginPage.css";
@@ -17,7 +18,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [submitting, setSubmitting] = useState(""); // "", "form" o "demo"
   const [error, setError] = useState("");
   // Solo se vuelve a rutas internas: una barra inicial que no vaya seguida de otra barra ni de "\\"
   const requested = location.state?.from;
@@ -28,21 +29,27 @@ export default function LoginPage() {
 
   const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  async function enter(origin, authenticate) {
     setError("");
-    setSubmitting(true);
+    setSubmitting(origin);
     try {
-      if (register) await registerCitizen(form);
-      const account = await login({ email: form.email, password: form.password });
+      const account = await authenticate();
       setUser(account);
       toast(`Hola, ${account.name}.`);
       navigate(from, { replace: true });
     } catch (submitError) {
       setError(submitError.message || "No se pudo completar la operación.");
     } finally {
-      setSubmitting(false);
+      setSubmitting("");
     }
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    enter("form", async () => {
+      if (register) await registerCitizen(form);
+      return login({ email: form.email, password: form.password });
+    });
   }
 
   async function handleLogout() {
@@ -99,12 +106,13 @@ export default function LoginPage() {
                 </div>
                 {register && <span className="field-hint">Mínimo 12 caracteres.</span>}
               </div>
-              <button className="btn btn-primary btn-lg" type="submit" disabled={submitting}>{submitting ? <><span className="spinner" /> Un momento…</> : register ? "Crear cuenta y entrar" : "Entrar"}</button>
+              <button className="btn btn-primary btn-lg" type="submit" disabled={!!submitting}>{submitting === "form" ? <><span className="spinner" /> Un momento…</> : register ? "Crear cuenta y entrar" : "Entrar"}</button>
             </form>
             <p className="auth-switch">
               {register ? "¿Ya tienes cuenta?" : "¿Aún no tienes cuenta?"}{" "}
               <button type="button" className="link-button" onClick={() => { setError(""); setMode(register ? "login" : "register"); }}>{register ? "Inicia sesión" : "Regístrate"}</button>
             </p>
+            {!register && <DemoLogin disabled={!!submitting} loading={submitting === "demo"} onLogin={(role) => enter("demo", () => demoLogin(role))} />}
           </div>
         )}
       </main>
