@@ -1,0 +1,5 @@
+stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,zone_id,stop_url,location_type,parent_station,stop_timezone
+22,103,Plaza de la Merced,Parada,36.7236441803712,-4.41630272221197,,http://www.emtmalaga.es/emt-mobile/informacionParada.html?codParada=103,,,Europe/Madrid
+23,104,Compás de la Victoria,Parada,36.727403106797,-4.41353701277242,,http://www.emtmalaga.es/emt-mobile/informacionParada.html?codParada=104,,,Europe/Madrid
+24,105,Fernando el Católico,Parada,36.7290347057145,-4.4136977986136,,http://www.emtmalaga.es/emt-mobile/informacionParada.html?codParada=105,,,Europe/Madrid
+5160,9905,Plaza de la Marina,Parada,36.7169384883578,-4.42023754121881,,http://www.emtmalaga.es/emt-mobile/informacionParada.html?codParada=9905,,,Europe/Madrid
