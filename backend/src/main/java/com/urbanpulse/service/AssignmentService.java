@@ -55,7 +55,8 @@ public class AssignmentService {
     public AssignmentResponse create(UUID incidentId, CreateAssignmentRequest request) {
 
         // La incidencia debe existir antes de asignarla (404 si no existe).
-        Incident incident = incidentRepository.findById(incidentId)
+        // Row lock: a report that arrives meanwhile waits instead of making the operator retry.
+        Incident incident = incidentRepository.findByIdForUpdate(incidentId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Incidencia no encontrada: " + incidentId)
                 );

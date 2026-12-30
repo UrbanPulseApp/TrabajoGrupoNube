@@ -1,5 +1,5 @@
 import {
-  Ban, BadgeCheck, Check, CircleCheck, CircleHelp, Construction, Inbox, Lightbulb, RotateCcw,
+  Ban, BadgeCheck, Check, CircleCheck, CircleHelp, Construction, Inbox, Lightbulb, Merge, RotateCcw,
   Trash2, TrafficCone, TreePine, Users, Wrench,
 } from "lucide-react";
 
@@ -21,6 +21,7 @@ const STATUS_ICONS = {
   CLOSED: Check,
   REOPENED: RotateCcw,
   REJECTED: Ban,
+  MERGED: Merge,
 };
 
 export const categoryIcon = (category) => CATEGORY_ICONS[category] || CircleHelp;

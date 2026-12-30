@@ -109,6 +109,24 @@ class AttachmentReportLinkTest {
         assertThat(attachmentRepository.countByIncidentId(incident.getId())).isZero();
     }
 
+    @Test
+    void shouldAddTheAttachmentToThePrincipalWhenTheIncidentWasMergedMeanwhile() throws Exception {
+        User citizen = createCitizen();
+        Incident duplicate = createIncident(citizen);
+        Incident principal = createIncident(createCitizen());
+        UUID reportId = duplicate.getReports().get(0).getId();
+        principal.absorb(duplicate);
+        duplicate.setStatus(IncidentStatus.MERGED);
+        incidentRepository.flush();
+
+        upload(duplicate, reportId, citizen)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.incidentId", is(principal.getId().toString())));
+
+        assertThat(attachmentRepository.countByIncidentId(duplicate.getId())).isZero();
+        assertThat(attachmentRepository.countByIncidentId(principal.getId())).isEqualTo(1);
+    }
+
     private ResultActions upload(Incident incident, UUID reportId, User author) throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "informe.pdf", "application/pdf",
                 "%PDF-1.4 test".getBytes(StandardCharsets.US_ASCII));

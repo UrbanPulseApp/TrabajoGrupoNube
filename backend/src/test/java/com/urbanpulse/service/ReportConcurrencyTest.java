@@ -1,6 +1,7 @@
 package com.urbanpulse.service;
 
 import com.urbanpulse.dto.CreateReportRequest;
+import com.urbanpulse.dto.UpdateIncidentStatusRequest;
 import com.urbanpulse.entity.Incident;
 import com.urbanpulse.entity.User;
 import com.urbanpulse.enums.IncidentStatus;
@@ -17,8 +18,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,7 +51,7 @@ class ReportConcurrencyTest {
     private UserRepository userRepository;
 
     @Autowired
-    private PlatformTransactionManager transactionManager;
+    private IncidentService incidentService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -83,6 +82,7 @@ class ReportConcurrencyTest {
     @AfterEach
     void deleteCreatedRows() {
         jdbcTemplate.update("DELETE FROM reports WHERE incident_id = ?", incidentId);
+        jdbcTemplate.update("DELETE FROM status_changes WHERE incident_id = ?", incidentId);
         jdbcTemplate.update("DELETE FROM incidents WHERE id = ?", incidentId);
         userRepository.deleteAll(neighbours);
     }
@@ -115,26 +115,34 @@ class ReportConcurrencyTest {
     }
 
     @Test
-    void shouldKeepTheNewReportWhenAnOperatorWasChangingTheStatus() throws Exception {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
+    void shouldKeepTheNewReportsWhenAnOperatorChangesTheStatusMeanwhile() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(NEIGHBOURS + 1);
+        CountDownLatch start = new CountDownLatch(1);
         try {
-            new TransactionTemplate(transactionManager).execute(transactionStatus -> {
-                // The operator has already read the incident when the citizen reports it.
-                Incident incident = incidentRepository.findById(incidentId).orElseThrow(AssertionError::new);
-                try {
-                    executor.submit(() -> joinAs(neighbours.get(0))).get(30, TimeUnit.SECONDS);
-                } catch (Exception ex) {
-                    throw new IllegalStateException(ex);
-                }
-                incident.setStatus(IncidentStatus.VALIDATED);
-                incidentRepository.save(incident);
+            List<Future<?>> results = new ArrayList<>();
+            for (User neighbour : neighbours) {
+                results.add(executor.submit(() -> {
+                    start.await();
+                    joinAs(neighbour);
+                    return null;
+                }));
+            }
+            results.add(executor.submit(() -> {
+                start.await();
+                UpdateIncidentStatusRequest request = new UpdateIncidentStatusRequest();
+                request.setStatus(IncidentStatus.VALIDATED);
+                incidentService.transition(incidentId, request);
                 return null;
-            });
+            }));
+            start.countDown();
+            for (Future<?> result : results) {
+                result.get(30, TimeUnit.SECONDS);
+            }
         } finally {
             executor.shutdownNow();
         }
 
-        assertThat(storedReportCount()).isEqualTo(2);
+        assertThat(storedReportCount()).isEqualTo(1 + NEIGHBOURS);
         assertThat(incidentRepository.findById(incidentId)).get()
                 .extracting(Incident::getStatus).isEqualTo(IncidentStatus.VALIDATED);
     }

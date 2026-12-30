@@ -5,6 +5,7 @@ import com.urbanpulse.enums.ReportLinkType;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -137,6 +138,75 @@ class IncidentReportsTest {
 
         assertThatThrownBy(() -> incident.getReports().add(report))
                 .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    // ---------------------------------------------------------------- merge and split (ADR-27)
+
+    @Test
+    void shouldTakeTheReportsOfTheAbsorbedIncident() {
+        Incident principal = newIncident();
+        principal.addOriginalReport(UUID.randomUUID());
+        Incident duplicate = newIncident();
+        LocalDateTime later = CREATED_AT.plusDays(2);
+        Report first = duplicate.addOriginalReport(UUID.randomUUID());
+        Report second = duplicate.addConfirmedReport(UUID.randomUUID(), "También lo veo", "STREET",
+                36.7202, -4.4215, later);
+
+        principal.absorb(duplicate);
+
+        assertThat(principal.getReports()).hasSize(3).contains(first, second);
+        assertThat(principal.getReportCount()).isEqualTo(3);
+        assertThat(principal.getLastReportedAt()).isEqualTo(later);
+        assertThat(first.getIncident()).isSameAs(principal);
+        assertThat(first.getLinkType()).isEqualTo(ReportLinkType.MERGED);
+        assertThat(second.getLinkType()).isEqualTo(ReportLinkType.MERGED);
+        assertThat(duplicate.getReports()).isEmpty();
+        assertThat(duplicate.getReportCount()).isZero();
+    }
+
+    @Test
+    void shouldCountOnceThePersonWhoReportedBothMergedIncidents() {
+        UUID reporterId = UUID.randomUUID();
+        Incident principal = newIncident();
+        principal.addOriginalReport(reporterId);
+        Incident duplicate = newIncident();
+        duplicate.addOriginalReport(reporterId);
+
+        principal.absorb(duplicate);
+
+        assertThat(principal.getReports()).hasSize(2);
+        assertThat(principal.getReportCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldMoveOnlyTheChosenReportsToTheOtherIncident() {
+        Incident source = newIncident();
+        Report kept = source.addOriginalReport(UUID.randomUUID());
+        Report moved = source.addConfirmedReport(UUID.randomUUID(), "Este es otro bache", "STREET",
+                36.7203, -4.4216, CREATED_AT.plusDays(1));
+        Incident other = newIncident();
+        other.addOriginalReport(UUID.randomUUID());
+
+        source.moveReportsTo(other, Collections.singletonList(moved));
+
+        assertThat(source.getReports()).containsExactly(kept);
+        assertThat(source.getReportCount()).isEqualTo(1);
+        assertThat(source.getLastReportedAt()).isEqualTo(CREATED_AT);
+        assertThat(other.getReports()).hasSize(2).contains(moved);
+        assertThat(other.getReportCount()).isEqualTo(2);
+        assertThat(moved.getIncident()).isSameAs(other);
+        assertThat(moved.getLinkType()).isEqualTo(ReportLinkType.SPLIT);
+        assertThat(moved.getDescription()).isEqualTo("Este es otro bache");
+    }
+
+    @Test
+    void shouldNotLeaveAnIncidentWithoutReportsWhenSplitting() {
+        Incident source = newIncident();
+        Report only = source.addOriginalReport(null);
+
+        assertThatThrownBy(() -> source.moveReportsTo(newIncident(), Collections.singletonList(only)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(source.getReports()).containsExactly(only);
     }
 
     private Incident newIncident() {

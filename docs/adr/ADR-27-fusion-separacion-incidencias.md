@@ -91,7 +91,7 @@
   - **F5:** El microservicio de auditoría recoge las fusiones y separaciones.
 
 - **Artefactos relacionados (Related artifacts):** 
-  Previstos para la implementación; ninguno está implementado todavía:
+  Previstos para la implementación (la nota del final indica lo que ya está hecho):
   - `IncidentStatus` (valor `MERGED`) y `IncidentStatus.canTransitionTo`.
   - Endpoints `POST /api/incidents/{targetId}/merge` y `POST /api/incidents/{id}/split`; DTOs `MergeIncidentsRequest` y `SplitIncidentRequest`.
   - `@Version` en `Incident` y campo `mergedIntoIncidentId` en `IncidentResponse`.
@@ -110,3 +110,12 @@
   Registrado en la Issue #101. Decisión de origen: [D-F3-03](../design-docs/documento-diseno.md#d-f3-03-reportes-sobre-incidencias-resueltas-o-cerradas-fusionar-y-separar-incidencias), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)). Incluye las notificaciones y los eventos de auditoría de [D-F3-04](../design-docs/documento-diseno.md#d-f3-04-trazabilidad-notificaciones-y-eventos-de-auditoría), que no requiere ADR propio; su historial de vínculos y sus consultas están en ADR-25.
   Fusión de incidencias asignadas (Q-4, [sección 11.1](../design-docs/documento-diseno.md#111-problemas-resueltos)): solo se pueden absorber en una fusión incidencias en `REPORTED` o `VALIDATED`; una incidencia asignada o en curso no se fusiona.
   Cuestión abierta de la sección 6.5 (F4) que afecta a este ADR: confirmar el tratamiento de las instantáneas de contexto en fusiones y separaciones.
+
+- **Nota de implementación (Issue #118):**
+  - **Hecho:** el estado `MERGED`, la fusión, la separación, el bloqueo optimista, la redirección a la principal y la interfaz del operador.
+  - **Bloqueo optimista:** cada operación incrementa la `version` de todas sus incidencias antes de mover nada, siempre en el mismo orden. Así también chocan dos separaciones que no cambian `reportCount`, y dos operaciones no se bloquean entre sí. El error es `409 CONCURRENT_MODIFICATION`; si es el estado el que no lo permite, `409 INCIDENT_STATE_CONFLICT`.
+  - **Título al separar:** los reportes no tienen título, así que `SplitIncidentRequest` añade `title`, obligatorio si se crea una incidencia.
+  - **Origen de la separación:** se puede separar una incidencia `RESOLVED`, porque uno de sus reportes puede describir un problema que sigue sin arreglar, pero no una en un estado final.
+  - **Reportes para una fusionada:** se sigue la cadena hasta la incidencia que no está fusionada. La categoría y la distancia se comparan con la que eligió el ciudadano, porque el operador ya decidió que la principal es el mismo problema. Las evidencias que llegan después siguen el mismo camino.
+  - **Evidencias:** el límite de 4 se aplica al subirlas; una fusión no se rechaza por superarlo.
+  - **Pendiente en otras issues:** `report_incident_links`, las notificaciones y los eventos `ReportSubmitted`, `IncidentsMerged`, `IncidentSplit` y `GroupingSuggestionDismissed` (#119). Hasta entonces, el motivo de una separación hacia una incidencia existente no se guarda. La sugerencia de incidencias `RESOLVED` al operador y la referencia a la anterior cuando está `CLOSED` o `REJECTED` no están en ninguna de las dos issues.

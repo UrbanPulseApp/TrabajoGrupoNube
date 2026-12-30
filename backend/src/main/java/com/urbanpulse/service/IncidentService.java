@@ -105,15 +105,23 @@ public class IncidentService {
         UUID currentUserId = currentUserProvider.getCurrentUserId().orElse(null);
         incident.addOriginalReport(currentUserId);
 
+        return register(incident, "Incidencia registrada");
+    }
+
+    /**
+     * Saves an incident that already has its reports, with its first status change and its urban
+     * context. Also used for the incidents that come from a split (ADR-27).
+     */
+    Incident register(Incident incident, String reason) {
         Incident savedIncident = incidentRepository.save(incident);
 
         StatusChange initialChange = new StatusChange();
         initialChange.setIncidentId(savedIncident.getId());
         initialChange.setPreviousStatus(null);
-        initialChange.setNewStatus(IncidentStatus.REPORTED);
-        initialChange.setReason("Incidencia registrada");
-        initialChange.setChangedAt(savedIncident.getCreatedAt());
-        initialChange.setActorId(currentUserId);
+        initialChange.setNewStatus(savedIncident.getStatus());
+        initialChange.setReason(reason);
+        initialChange.setChangedAt(LocalDateTime.now());
+        initialChange.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
         statusChangeRepository.save(initialChange);
 
         // RF21, RF22, RF23, RF26: Captura de contexto urbano con degradación controlada
@@ -143,6 +151,10 @@ public class IncidentService {
         Specification<Incident> specification = Specification.where(null);
         if (status != null) {
             specification = specification.and((root, criteria, builder) -> builder.equal(root.get("status"), status));
+        } else {
+            // The merged ones only appear when asked for: the incident that absorbed them is listed (ADR-27).
+            specification = specification.and((root, criteria, builder) ->
+                    builder.notEqual(root.get("status"), IncidentStatus.MERGED));
         }
         if (StringUtils.hasText(category)) {
             String normalizedCategory = category.trim().toLowerCase();
@@ -177,7 +189,8 @@ public class IncidentService {
 
     @Transactional
     public IncidentResponse transition(UUID id, UpdateIncidentStatusRequest request) {
-        Incident incident = incidentRepository.findById(id)
+        // Row lock: a report that arrives meanwhile waits instead of making the operator retry.
+        Incident incident = incidentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Incidencia no encontrada: " + id));
 
         IncidentStatus previous = incident.getStatus();
@@ -190,25 +203,32 @@ public class IncidentService {
         if (target == IncidentStatus.ASSIGNED) {
             throw new InvalidTransitionException("Para asignar una incidencia hay que crear una asignación");
         }
+        // ADR-27: merging also moves the reports, so it has its own operation.
+        if (target == IncidentStatus.MERGED) {
+            throw new InvalidTransitionException("Para fusionar una incidencia hay que indicar en cuál");
+        }
         if (target == IncidentStatus.REJECTED && !StringUtils.hasText(request.getReason())) {
             throw new InvalidTransitionException("El motivo es obligatorio para rechazar una incidencia");
         }
 
-        incident.setStatus(target);
-        Incident saved = incidentRepository.save(incident);
+        changeStatus(incident, target, StringUtils.hasText(request.getReason()) ? request.getReason().trim() : null);
         if (previous == IncidentStatus.ASSIGNED && target == IncidentStatus.VALIDATED) {
             assignmentService.cancelActive(id);
         }
+        return mapToResponse(incident);
+    }
 
+    /** Applies an already validated transition and records it. It runs in the caller's transaction. */
+    void changeStatus(Incident incident, IncidentStatus target, String reason) {
         StatusChange change = new StatusChange();
-        change.setIncidentId(id);
-        change.setPreviousStatus(previous);
+        change.setIncidentId(incident.getId());
+        change.setPreviousStatus(incident.getStatus());
         change.setNewStatus(target);
-        change.setReason(StringUtils.hasText(request.getReason()) ? request.getReason().trim() : null);
+        change.setReason(reason);
         change.setChangedAt(LocalDateTime.now());
         change.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
+        incident.setStatus(target);
         statusChangeRepository.save(change);
-        return mapToResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -242,6 +262,24 @@ public class IncidentService {
         double radius = (radiusMeters != null && radiusMeters > 0) ? radiusMeters
                 : groupingCriterion.getRadiusMeters();
 
+        List<IncidentResponse> duplicates = new ArrayList<>();
+        String normCategory = StringUtils.hasText(category) ? category.trim() : null;
+        for (Incident inc : findActiveAround(latitude, longitude, radius)) {
+            if (normCategory != null && !normCategory.equalsIgnoreCase(inc.getCategory())) {
+                continue;
+            }
+            double distance = calculateDistanceMeters(latitude, longitude, inc.getLatitude(), inc.getLongitude());
+            IncidentResponse resp = mapToResponse(inc);
+            resp.setDistanceMeters(Math.round(distance * 10.0) / 10.0);
+            duplicates.add(resp);
+        }
+
+        duplicates.sort(Comparator.comparingDouble(IncidentResponse::getDistanceMeters));
+        return duplicates;
+    }
+
+    /** Active incidents within a radius of a point, in no particular order (ADR-11). */
+    List<Incident> findActiveAround(double latitude, double longitude, double radius) {
         // Bounding box aproximado para reducir el conjunto a evaluar
         double latDelta = (radius / 111000.0) * 1.5;
         double lonDelta = (radius / (111000.0 * Math.cos(Math.toRadians(latitude)))) * 1.5;
@@ -257,25 +295,10 @@ public class IncidentService {
                 cb.between(root.get("longitude"), minLon, maxLon)
         );
 
-        if (StringUtils.hasText(category)) {
-            String normCategory = category.trim().toLowerCase();
-            spec = spec.and((root, query, cb) -> cb.equal(cb.lower(root.get("category")), normCategory));
-        }
-
-        List<Incident> candidates = incidentRepository.findAll(spec);
-        List<IncidentResponse> duplicates = new ArrayList<>();
-
-        for (Incident inc : candidates) {
-            double distance = calculateDistanceMeters(latitude, longitude, inc.getLatitude(), inc.getLongitude());
-            if (distance <= radius) {
-                IncidentResponse resp = mapToResponse(inc);
-                resp.setDistanceMeters(Math.round(distance * 10.0) / 10.0);
-                duplicates.add(resp);
-            }
-        }
-
-        duplicates.sort(Comparator.comparingDouble(IncidentResponse::getDistanceMeters));
-        return duplicates;
+        return incidentRepository.findAll(spec).stream()
+                .filter(incident -> calculateDistanceMeters(latitude, longitude,
+                        incident.getLatitude(), incident.getLongitude()) <= radius)
+                .collect(Collectors.toList());
     }
 
     public List<UrbanAssetResponse> findNearbyAssets(Double latitude, Double longitude, Double radiusMeters) {
@@ -370,7 +393,7 @@ public class IncidentService {
         return response;
     }
 
-    private IncidentResponse mapToResponse(Incident incident) {
+    IncidentResponse mapToResponse(Incident incident) {
 
         IncidentResponse response = new IncidentResponse();
 
@@ -388,6 +411,7 @@ public class IncidentService {
 
         response.setLocation(location);
         response.setReportCount(incident.getReportCount());
+        response.setMergedIntoIncidentId(incident.getMergedIntoIncidentId());
 
         return response;
     }
