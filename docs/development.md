@@ -144,6 +144,26 @@ Se pueden combinar perfiles (`--profile app --profile audit`). `--build` vuelve 
 
 **Borrar los datos de un servicio:** `docker compose --profile audit down -v` puede borrar **todos** los volúmenes del proyecto, también el de tu PostgreSQL del monolito. Para borrar solo uno, usa `docker volume rm trabajogruponube_audit_db_data` (con los contenedores parados). El script de usuarios solo se ejecuta cuando el volumen está vacío.
 
+### 2.7. Eventos de auditoría en RabbitMQ
+
+El monolito guarda los eventos de auditoría en la tabla `outbox_events` y los publica en RabbitMQ en segundo plano ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md); formato en el [contrato de la API](api/acuerdo-api.md#eventos-de-auditoría-que-publica-el-monolito)). Sin RabbitMQ funciona igual: los eventos quedan pendientes y en el log aparece `Audit event not published` en cada reintento. Si no necesitas el broker, pon `OUTBOX_RELAY_ENABLED=false` (§5).
+
+**Ver los eventos en la consola:**
+
+1. Levanta el broker y la auditoría con `docker compose --profile audit up -d --build` y arranca el backend.
+2. Entra en `http://localhost:15672` con `RABBIT_USER` y `RABBIT_PASSWORD` (por defecto, `urbanpulse` los dos).
+3. `audit-service` vacía su cola `audit.incident-events` enseguida, así que crea una propia para recibir una copia: en **Queues and Streams**, **Add a new queue**, llámala `debug.incident-events`.
+4. Abre esa cola y, en **Bindings**, enlázala al exchange `urbanpulse.incident-events` con la **Routing key** `#`.
+5. Crea una incidencia o cambia su estado. En la misma cola, despliega **Get messages** y pulsa **Get Message(s)**.
+6. Al terminar, bórrala con **Delete Queue**. No la dejes sola: si la cola de la auditoría no existe, basta con la tuya para que el evento conste como publicado, y la auditoría no lo recibiría.
+
+**Ver los eventos pendientes**, con el motivo del último fallo (`NO_ROUTE` significa que ninguna cola los recibe: falta arrancar `audit-service`):
+
+```sql
+SELECT event_type, created_at, attempts, next_attempt_at, last_error
+FROM outbox_events WHERE published_at IS NULL ORDER BY created_at;
+```
+
 ---
 
 ## 3. Pruebas y validación
@@ -215,6 +235,7 @@ El flujo (ramas efímeras desde `main`, Conventional Commits y Pull Request con 
 * Spring Boot importa el `.env` local como archivo de propiedades; las variables de entorno del sistema también se pueden usar y tienen prioridad.
 * El administrador inicial se define con `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` (contraseña ≥ 12 caracteres); no se versionan y no hay cuentas predeterminadas.
 * **Claves de los tokens para los microservicios ([ADR-17](adr/ADR-17-autenticacion-entre-servicios.md)):** genera tu propia pareja con `sh scripts/generate-jwt-keys.sh >> .env` (necesita `openssl`, incluido en Git Bash). Añade `JWT_PRIVATE_KEY`, que solo lee el monolito, y `JWT_PUBLIC_KEY`, que leen la auditoría y el contexto externo. Sin ellas el monolito arranca igual, pero `POST /api/auth/tokens` responde `503`. No compartas ni subas la clave privada; si se filtra, genera otra pareja.
+* **Eventos de auditoría ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)):** `OUTBOX_RELAY_ENABLED` (por defecto `true`) activa el envío de los eventos a RabbitMQ; con `false` se guardan sin enviarse y se publican cuando vuelvas a activarlo. Se aplica al backend arrancado en tu equipo: `docker-compose.yml` no la pasa al contenedor. La conexión usa `RABBIT_HOST` (por defecto `localhost`), `RABBIT_PORT`, `RABBIT_USER` y `RABBIT_PASSWORD`.
 
 ---
 

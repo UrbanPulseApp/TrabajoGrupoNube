@@ -26,7 +26,8 @@ UrbanPulse evoluciona de un monolito modular a un **monolito más microservicios
 | **Observabilidad** | Spring Boot Actuator + Micrometer Prometheus | `health` público en todos los entornos; métricas para Prometheus y Grafana solo con el perfil local `k6` ([ADR-13](adr/ADR-13-observabilidad-local-actuator-prometheus.md)). |
 | **Microservicio de auditoría** | Java 11 + Spring Boot (`audit-service`) | Consume los eventos de dominio y ofrece su consulta a `AUDITOR` y `ADMIN` ([ADR-36](adr/ADR-36-base-datos-auditoria-solo-insercion.md) y [ADR-37](adr/ADR-37-rol-auditor-autorizacion-microservicio.md)). |
 | **Base de datos de auditoría** | PostgreSQL 16 (contenedor propio) | Registro inmutable `audit_events` y proyección `incident_status_history`. |
-| **Broker** | RabbitMQ 4 | Colas durables de la auditoría, con sus colas de mensajes fallidos ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). El monolito aún no publica en él ([#115](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/115)). |
+| **Broker** | RabbitMQ 4 | Colas durables de la auditoría, con sus colas de mensajes fallidos ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). Recibe del monolito los eventos `IncidentReported` e `IncidentStatusChanged`. |
+| **Tabla de salida** | PostgreSQL (`outbox_events`) + Spring AMQP | Guarda cada evento de auditoría en la misma transacción que el cambio y lo publica después en el broker, con confirmación y reintentos: si el broker cae, el evento espera ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). |
 | **Proxy de entrada** | Nginx | Origen único del navegador: sirve la SPA y envía `/api/audit/**` a la auditoría y el resto de `/api/**` al monolito ([ADR-18](adr/ADR-18-proxy-entrada-servicios.md)). |
 
 ---
@@ -42,6 +43,7 @@ El backend sigue una separación clara por responsabilidades:
 - **`dto`** — objetos de transferencia que desacoplan la API de las entidades.
 - **`exception`** — manejo centralizado de errores mediante `@RestControllerAdvice` y el DTO `ApiError`.
 - **`external`** — integraciones con fuentes externas mediante el patrón Adapter.
+- **`outbox`** — eventos de auditoría: los guarda en la tabla de salida, los publica en el broker, purga los antiguos y mide los pendientes.
 
 ---
 
@@ -68,7 +70,7 @@ Siguen una **degradación controlada**: si una fuente externa falla o no está d
 
 ## Arquitectura de la iteración 2
 
-El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, están implementados el almacenamiento de imágenes en Cloudinary, la emisión de tokens del monolito, los reportes ciudadanos con su alta (`POST /api/reports`), el proxy de entrada, el broker y el microservicio de auditoría (faltan los eventos que publica el monolito, [#115](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/115), y el dashboard, [#131](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/131)); el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
+El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, están implementados el almacenamiento de imágenes en Cloudinary, la emisión de tokens del monolito, los reportes ciudadanos con su alta (`POST /api/reports`), el proxy de entrada, el broker y el microservicio de auditoría con los eventos `IncidentReported` e `IncidentStatusChanged` que publica el monolito (faltan los demás eventos del catálogo de [ADR-34](adr/ADR-34-catalogo-esquema-eventos-auditoria.md) y el dashboard, [#131](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/131)); el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 
 | Elemento | Responsabilidad | Datos propios | Decisiones |
 |-|-|-|-|
