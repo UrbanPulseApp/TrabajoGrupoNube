@@ -290,6 +290,33 @@ Ejemplo de evento (un elemento de `content`); `incidentId`, `actorId`, `actorRol
 }
 ```
 
+### Eventos de auditoría que publica el monolito
+
+No es una API REST: el monolito publica estos eventos en RabbitMQ y `audit-service` los consume ([#115](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/115), [ADR-34](../adr/ADR-34-catalogo-esquema-eventos-auditoria.md), [ADR-35](../adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)).
+
+| Evento (`eventType`) | Exchange | Clave de enrutado | Cuándo | `payload` |
+|---|---|---|---|---|
+| `IncidentReported` | `urbanpulse.incident-events` | `incident.reported` | Se crea una incidencia, también al separar reportes de otra. Sumar un reporte a una existente no lo publica. | `category`, `latitude`, `longitude` y `status` (`REPORTED`) |
+| `IncidentStatusChanged` | `urbanpulse.incident-events` | `incident.status-changed` | Cambia el estado de una incidencia, también al asignarla y al fusionarla en otra (`MERGED`). | `previousStatus`, `newStatus` y `reason` (puede ser `null`) |
+
+Los exchanges son de tipo `topic` y durables. El monolito también declara `urbanpulse.user-events`, para los eventos de cuentas de ADR-34, pero todavía no publica ninguno.
+
+Todos los eventos comparten el mismo sobre, en JSON:
+
+| Campo | Descripción |
+|---|---|
+| `eventId` | `UUID` del evento. Es también el `message-id` del mensaje. |
+| `eventType`, `schemaVersion` | Tipo del evento y versión de su esquema (hoy, `1`). |
+| `occurredAt` | Fecha en UTC, ISO-8601. |
+| `incidentId` | `UUID` de la incidencia. |
+| `actor` | `actorId` (`UUID`) y `role` de quien provocó el cambio; `null` si no se puede identificar. |
+| `correlationId` | `X-Request-ID` de la petición (§12); `null` fuera de una petición. |
+| `payload` | Datos propios del tipo de evento. |
+
+* **Entrega al menos una vez:** un evento puede llegar repetido; el consumidor descarta los duplicados por `eventId`.
+* **Sin datos personales:** ningún evento lleva nombres, correos ni contraseñas; el actor viaja solo como UUID y rol. `reason` es texto libre y se copia tal cual, así que quien lo escribe no debe incluir datos personales.
+* **Ejemplos:** [`backend/src/test/resources/contracts`](../../backend/src/test/resources/contracts), que los tests comparan con lo que genera el monolito.
+
 ## 7. Asignaciones (`/api/incidents/{id}/assignments`)
 
 La asignación es un subrecurso cuya existencia depende de la incidencia:

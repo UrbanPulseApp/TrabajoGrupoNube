@@ -17,6 +17,10 @@ import com.urbanpulse.exception.InvalidTransitionException;
 import com.urbanpulse.exception.ResourceNotFoundException;
 import com.urbanpulse.external.service.ExternalContextService;
 import com.urbanpulse.mapper.UrbanContextMapper;
+import com.urbanpulse.outbox.AuditEventPublisher;
+import com.urbanpulse.outbox.AuditEventTypes;
+import com.urbanpulse.outbox.IncidentReportedPayload;
+import com.urbanpulse.outbox.IncidentStatusChangedPayload;
 import com.urbanpulse.pagination.PageParameters;
 import com.urbanpulse.repository.IncidentRepository;
 import com.urbanpulse.repository.StatusChangeRepository;
@@ -56,6 +60,7 @@ public class IncidentService {
     private final UrbanAssetRepository urbanAssetRepository;
     private final CurrentUserProvider currentUserProvider;
     private final AssignmentService assignmentService;
+    private final AuditEventPublisher auditEventPublisher;
 
     public IncidentService(IncidentRepository incidentRepository,
                            ReportGroupingCriterion groupingCriterion,
@@ -65,7 +70,8 @@ public class IncidentService {
                            UrbanContextMapper urbanContextMapper,
                            UrbanAssetRepository urbanAssetRepository,
                            CurrentUserProvider currentUserProvider,
-                           AssignmentService assignmentService) {
+                           AssignmentService assignmentService,
+                           AuditEventPublisher auditEventPublisher) {
         this.incidentRepository = incidentRepository;
         this.groupingCriterion = groupingCriterion;
         this.statusChangeRepository = statusChangeRepository;
@@ -75,6 +81,7 @@ public class IncidentService {
         this.urbanAssetRepository = urbanAssetRepository;
         this.currentUserProvider = currentUserProvider;
         this.assignmentService = assignmentService;
+        this.auditEventPublisher = auditEventPublisher;
     }
 
     @Transactional
@@ -123,6 +130,11 @@ public class IncidentService {
         initialChange.setChangedAt(LocalDateTime.now());
         initialChange.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
         statusChangeRepository.save(initialChange);
+
+        // Same transaction as the incident: both are saved or neither is (ADR-35)
+        auditEventPublisher.record(AuditEventTypes.INCIDENT_REPORTED, savedIncident.getId(),
+                new IncidentReportedPayload(savedIncident.getCategory(), savedIncident.getLatitude(),
+                        savedIncident.getLongitude(), savedIncident.getStatus()));
 
         // RF21, RF22, RF23, RF26: Captura de contexto urbano con degradación controlada
         enrichWithUrbanContext(savedIncident);
@@ -229,6 +241,8 @@ public class IncidentService {
         change.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
         incident.setStatus(target);
         statusChangeRepository.save(change);
+        auditEventPublisher.record(AuditEventTypes.INCIDENT_STATUS_CHANGED, incident.getId(),
+                new IncidentStatusChangedPayload(change.getPreviousStatus(), target, reason));
     }
 
     @Transactional(readOnly = true)

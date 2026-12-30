@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","id":"da_cartografiaDistritoMunicipal.91","geometry":{"type":"Polygon","coordinates":[[[-4.52,36.64,0],[-4.47,36.64,0],[-4.47,36.69,0],[-4.52,36.69,0],[-4.52,36.64,0]]]},"geometry_name":"SDOAREA","properties":{"ID_DISMUNI":91,"NUMERO":8,"NOMBRE":"CHURRIANA"}},
+{"type":"Feature","id":"da_cartografiaDistritoMunicipal.92","geometry":{"type":"MultiPolygon","coordinates":[[[[-4.46,36.67,0],[-4.43,36.67,0],[-4.43,36.71,0],[-4.46,36.71,0],[-4.46,36.67,0]]],[[[-4.42,36.7,0],[-4.41,36.7,0],[-4.41,36.71,0],[-4.42,36.7,0]]]]},"geometry_name":"SDOAREA","properties":{"ID_DISMUNI":92,"NUMERO":7,"NOMBRE":"CARRETERA DE CADIZ"}}
+],"totalFeatures":2,"numberMatched":2,"numberReturned":2,"timeStamp":"2026-10-08T11:58:41.704Z","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:EPSG::4326"}}}
