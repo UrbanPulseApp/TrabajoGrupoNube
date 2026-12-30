@@ -1,8 +1,9 @@
 # Resultados consolidados de pruebas k6 — UrbanPulse
 
-**Fecha de actualización:** 15 de noviembre de 2026 (re-mediciones de la Issue #72 en la sección 7)  
+**Fecha de actualización:** 30 de diciembre de 2026 (caché de los indicadores del panel, Issue #157, en la sección 8)  
 **Entorno A (mediciones originales, secciones 2–5):** equipo local de los autores; monolito Spring Boot 2.6.7 instrumentado con Spring Boot Actuator y Micrometer Prometheus; k6 v2.3.0. La versión original del informe indicaba "Java 17" y "PostgreSQL 14/15", que no coinciden con el stack del proyecto (Java 11 en CI y PostgreSQL 16 en `docker-compose.yml`). **Pendiente de confirmar por los autores** la JVM, la versión de PostgreSQL y el hardware exactos del entorno A.  
 **Entorno B (re-mediciones, sección 7):** Intel Core i5-10400F (6 núcleos / 12 hilos), 15,8 GB de RAM, Windows 11; JVM OpenJDK 19.0.2 ejecutando el JAR de Spring Boot 2.6.7; PostgreSQL 16.15 (contenedor `postgres:16-alpine` de `docker-compose.yml`); k6 v2.4.0 en la misma máquina que el backend.  
+**Entorno C (sección 8):** máquina virtual Linux (Ubuntu 24.04) con 4 CPU Intel Xeon a 2,10 GHz y 15 GB de RAM; JVM OpenJDK 21; PostgreSQL 16.16; Redis 7 en contenedor (`redis:7-alpine`); k6 v1.4.0 en la misma máquina que el backend.  
 **Instancia de pruebas:** Puerto 8081 sobre base aislada `urbanpulse_k6` (las 5.010 incidencias de desarrollo en `urbanpulse` se mantuvieron intactas).  
 **Objetivos de nivel de servicio (SLO):** Latencia $p(95) < 500\text{ ms}$, tasa de fallos HTTP $< 1\%$ y descartes de ejecución `dropped_iterations == 0` (en ejecutores de llegada).
 
@@ -264,3 +265,28 @@ En el entorno B ninguna de estas tasas incumple el SLO, así que **el límite de
 | `count(*)` total (paginación) | 110,2 ms (66,4–190,9) | **71,5 ms** (66,0–77,1) | `Parallel Seq Scan` sobre 1M filas |
 
 **Conclusión:** los índices hacen casi instantánea la consulta que devuelve la página, pero el `count(*)` que Spring Data ejecuta en cada `Page<T>` sigue costando ~70–115 ms. Eso explica por qué la consulta filtrada HTTP no recupera el SLO a 1M de filas (sección 5) aunque su `SELECT` use índice. Mejorar el esquema ayuda, pero a este volumen hay que cambiar también el contrato de paginación (`Slice<T>` o totales aproximados o cacheados).
+
+---
+
+## 8. Experimento 5: Caché de los indicadores del panel (Issue #157)
+
+**Objetivo:** Decidir con datos si `GET /api/dashboard/summary` necesita una caché y medir qué aporta la de Redis ([ADR-38](adr/ADR-38-cache-indicadores-panel-redis.md)).  
+**Condiciones:** entorno C (ver cabecera), el mismo JAR en los dos casos: primero con `SPRING_CACHE_TYPE=none` y después con `redis`. 20 VUs `constant-vus` sin pausa durante 20 s que rotan por las vistas habituales del panel (uno de cada cuatro es técnico, con "asignadas a mí") y, a la vez, un alta de incidencia cada 5 s que vacía la caché. Por cada volumen y variante: base sembrada con `seed-volume.sql` y `seed-dashboard.sql`, backend reiniciado, 6 s de calentamiento y 3 pasadas, cada una con Redis vacío.
+
+| Incidencias | Caché | Throughput medio (rango) | $p50$ medio (rango) | $p95$ medio (rango) | $p99$ medio (rango) | Consultas SQL por petición | Aciertos | Errores | Cumple SLO |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|:---:|
+| 10.000 | Sin caché | 162 req/s (148–178) | 111,1 ms (100,9–119,1) | 232,9 ms (209,8–255,0) | 298,9 ms (269,1–321,2) | 8,4 | — | 0 % | SÍ |
+| 10.000 | Redis | 2.287 req/s (1.516–2.975) | 7,8 ms (5,5–11,0) | **17,7 ms** (12,8–24,0) | 27,1 ms (18,8–37,8) | 1,2 | 99,7 % (99,6–99,8) | 0 % | SÍ |
+| 100.000 | Sin caché | 13 req/s (12–15) | 1.378,3 ms (1.324,8–1.465,1) | **2.423,1 ms** (2.111,4–2.634,7) | 2.943,7 ms (2.564,8–3.338,4) | 8,5 | — | 0 % | **NO** |
+| 100.000 | Redis | 855 req/s (495–1.187) | 10,4 ms (7,1–14,5) | **30,8 ms** (19,5–47,1) | 523,6 ms (221,3–863,7) | 1,2 | 99,1 % (98,6–99,4) | 0 % | SÍ |
+
+*Las consultas SQL son los `SELECT` que cuenta `pg_stat_statements`, incluida la que identifica al usuario de la sesión, que no se guarda en la caché. Los aciertos salen de `cache_gets_total` (Micrometer).*
+
+### Conclusiones del Experimento 5
+1. **La caché está justificada por el volumen.** Con 10.000 incidencias el panel cumple el SLO sin ella. Con 100.000 lo incumple casi por cinco (2,4 s de $p95$), y con Redis baja a unos 31 ms.
+2. **El primer cálculo sigue costando lo mismo.** Tras cada alta, las peticiones que llegan antes de que el resultado vuelva a estar guardado lo calculan en PostgreSQL. Por eso el $p99$ con 100.000 incidencias sigue siendo de cientos de milisegundos.
+3. **El porcentaje de aciertos depende del tráfico.** Aquí 20 usuarios sin pausa repiten 9 consultas distintas, un caso favorable. Con pocos usuarios, muchos filtros diferentes o muchos cambios por segundo habrá menos aciertos, y la latencia se acercará a la de la variante sin caché.
+4. **Comparabilidad:** los valores solo son comparables entre sí, no con los entornos A y B. El throughput de las variantes con Redis crece de una pasada a otra porque la JVM aún se está calentando, así que la mejora no está sobrestimada por ese motivo.
+5. **Redis caído:** al parar el contenedor, el panel siguió respondiendo 200 en el mismo tiempo que un cálculo sin caché (unos 0,2 s sin carga y 100.000 incidencias) y `/actuator/health` siguió en `UP`.
+
+Para repetirlo, ver [pruebas/k6/README.md](../pruebas/k6/README.md#experimento-5-caché-de-los-indicadores-del-panel).

@@ -268,6 +268,7 @@ El contexto incluye:
 * **Estado actual** (`total`, `active`, `byStatus`, `byCategory`, `byDistrict` y `mostReported`): exactamente las incidencias que devuelve `GET /api/incidents` con los mismos filtros. `byStatus` incluye siempre todos los estados. En `byDistrict`, el nombre `null` agrupa las incidencias sin distrito conocido. `mostReported` trae hasta 5 incidencias con dos o más personas.
 * **Actividad del periodo** (`created`, `resolved` y los dos tiempos medios): no aplica el filtro `status`, y `from`/`to` se refieren a la fecha de cada hecho. Una incidencia creada en enero y resuelta en febrero cuenta como resolución de febrero. Los tiempos medios son horas desde el alta hasta la primera validación y la primera resolución, y valen `null` si no hubo ninguna. Con `assignedToMe`, la actividad incluye también las asignaciones ya completadas.
 * `myAssignments` solo lo recibe `TECHNICIAN`: sus propias asignaciones por estado (`ACTIVE`, `COMPLETED` y `CANCELLED`), con los demás filtros salvo `status` y `assignedToMe`.
+* La respuesta puede venir de una caché de hasta 60 s que se vacía al confirmar cualquier cambio de una incidencia o una asignación ([ADR-38](../adr/ADR-38-cache-indicadores-panel-redis.md)). `calculatedAt` indica cuándo se calculó.
 
 ### API del microservicio de auditoría (`/api/audit`)
 

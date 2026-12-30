@@ -1,10 +1,12 @@
 package com.urbanpulse.service;
 
+import com.urbanpulse.cache.CacheConfiguration;
 import com.urbanpulse.dto.DashboardSummaryResponse;
 import com.urbanpulse.dto.GroupCount;
 import com.urbanpulse.entity.Incident;
 import com.urbanpulse.enums.IncidentStatus;
 import com.urbanpulse.repository.DashboardQueries;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
@@ -37,6 +39,7 @@ public class DashboardSummaryCalculator {
     /**
      * @param technicianId technician who asks, to add their own assignments, or null for the other roles
      */
+    @Cacheable(cacheNames = CacheConfiguration.DASHBOARD_SUMMARY, keyGenerator = "dashboardCacheKeyGenerator")
     // One snapshot for all the queries: a change halfway cannot make the indicators contradict each other.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public DashboardSummaryResponse calculate(IncidentFilter filter, UUID technicianId) {

@@ -1,5 +1,6 @@
 package com.urbanpulse.entity;
 
+import com.urbanpulse.cache.DashboardCacheInvalidator;
 import com.urbanpulse.enums.IncidentStatus;
 import com.urbanpulse.enums.ReportLinkType;
 import org.hibernate.annotations.DynamicUpdate;
@@ -15,6 +16,7 @@ import java.util.UUID;
 // Only the changed columns are updated: a status change must not overwrite the report counter that
 // another transaction has just incremented, nor the other way round.
 @Entity
+@EntityListeners(DashboardCacheInvalidator.class)
 @DynamicUpdate
 @Table(name = "incidents")
 public class Incident {

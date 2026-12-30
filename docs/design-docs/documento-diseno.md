@@ -319,7 +319,7 @@ Patrones y técnicas evaluados:
   - **Filtros comunes** (lista, mapa e indicadores): estado (varios), categoría (varias), distrito, rango de fechas, texto, "asignadas a mí" (asignación activa con `technicianId` igual al usuario) y "con varios reportes". Las incidencias sin distrito aparecen como "Sin distrito".
   - **Prioridad:** el enunciado no la pide. Si el cliente la quiere como filtro, se añade `Incident.priority` (`LOW`, `MEDIUM`, `HIGH`), opcional y fijada por el operador al validar. Queda como cuestión abierta.
   - Los tiempos entre estados no se piden a la auditoría (D-F5-06): el panel operativo no debe depender de un servicio restringido y con consistencia eventual.
-- **Consecuencias:** Una clase de filtros y una `Specification` compartidas por `GET /api/incidents`, `GET /api/incidents/map` y `GET /api/dashboard/summary`. Si las consultas de agregados resultan lentas, se valorará una caché corta, siempre a partir de una medición con k6.
+- **Consecuencias:** Una clase de filtros y una `Specification` compartidas por `GET /api/incidents`, `GET /api/incidents/map` y `GET /api/dashboard/summary`. Si las consultas de agregados resultan lentas, se valorará una caché corta, siempre a partir de una medición con k6. La medición y la caché resultante están en [ADR-38](../adr/ADR-38-cache-indicadores-panel-redis.md).
 - **Estado:** Aceptada
 
 ##### D-F1-03: Carga de muchas incidencias en el mapa
