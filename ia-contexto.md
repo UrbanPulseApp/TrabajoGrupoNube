@@ -113,13 +113,14 @@
             ├── App.jsx
             ├── main.jsx
             ├── components/
+            │   ├── dashboard/       # Filtros, indicadores y lista de trabajo del panel municipal
             │   ├── incidents/       # Tarjetas, vista previa, contexto urbano, galería, timeline, stepper y operaciones
             │   ├── layout/          # AppShell, selector de tema y menú de usuario
             │   ├── map/             # Superficie Leaflet, capas de incidencias, capa histórica y selector de coordenadas
             │   └── ui/              # Componentes base reutilizables (badges, pills, estados, iconos)
             ├── context/             # AuthContext, ThemeContext, ToastContext
             ├── lib/                 # Metadatos de categorías/estados, hooks de carga (mapa por área visible) y utilidades de UI
-            ├── pages/               # Vistas principales (Exploración, Reporte, Detalle, Histórico, Analítica, Login)
+            ├── pages/               # Vistas principales (Exploración, Panel, Reporte, Detalle, Histórico, Analítica, Login)
             ├── services/            # Cliente HTTP centralizado (ApiClient.js) y servicios de dominio
             └── styles/              # Tokens de diseño y temas (theme.css, ui.css)
 
@@ -188,6 +189,7 @@
   * `ToastContext.jsx`: Sistema de notificaciones visuales en interfaz.
 * **Patrones de Interfaz y Red:**
   * **Capa HTTP Unificada (`frontend/src/services/`):** Todas las peticiones al backend pasan por `ApiClient.js` y los servicios de dominio (`AuthService.js`, `IncidentService.js`, `ReportService.js`, `GroupingService.js`), enviando siempre `credentials: 'include'` y parseando errores `ApiError`.
+  * **Panel municipal (`DashboardPage.jsx`, `/panel`, ADR-23):** solo para `isStaff`. Indicadores, mapa y lista reciben los mismos filtros de `usePanelFilters`, que los guarda en la URL y aplica los valores por defecto de cada rol. Cada zona pide sus datos y falla por separado.
   * **Prevención de Condiciones de Carrera:** Las vistas de listado y filtrado dinámico (`ExplorePage.jsx`) cancelan peticiones en vuelo obsoletas mediante `AbortController`.
   * **Flujos Clave de Usuario:** Exploración sobre mapa de Málaga (`MapSurface.jsx`), reporte geolocalizado en el que el ciudadano dice si es uno de los problemas ya avisados cerca, con subida en dos fases (`ReportPage.jsx` + `PickerMap.jsx`), gestión operativa adaptada al rol (`IncidentDetailPage.jsx` + `IncidentOperations.jsx`), revisión de duplicadas, fusión y separación para `OPERATOR` y `ADMIN` (`IncidentGrouping.jsx`), consulta de histórico abierto (`HistoricPage.jsx`) y analítica territorial (`AnalyticsPage.jsx`).
 

@@ -94,3 +94,8 @@
 - **Nota de implementación (Issue #120):** los filtros comunes son `IncidentFilterRequest`, `IncidentFilterResolver` e `IncidentSpecifications`, y ya los usan `GET /api/incidents` y `GET /api/incidents/map`. «Sin distrito» se pide con `district=NONE`.
 
 - **Nota de implementación (Issue #121):** `GET /api/dashboard/summary` usa la misma `Specification` que la lista y el mapa, así que los números coinciden con lo que se ve. Los hechos del periodo (altas, resoluciones y tiempos medios) usan la fecha de cada hecho y no aplican el filtro de estado. Las sugerencias de agrupación pendientes se añadirán cuando existan sus endpoints ([#118](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/118)).
+
+- **Nota de implementación (Issue #122):** el panel está en `DashboardPage` (`/panel`).
+  - Los filtros viajan en la URL, así que se conservan al volver de una incidencia y se pueden compartir. Sin parámetros se aplica la vista por defecto del rol.
+  - El operador tiene los accesos directos «Activas», «Pendientes de validar» y «Todas»; el técnico, «Asignadas a mí», «Activas» y «Todas». Falta «con sugerencias de agrupación», que depende de [#118](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/118).
+  - Se actualiza al cambiar un filtro, al mover el mapa (solo el mapa) y con el botón «Actualizar»; no hay refresco periódico.
