@@ -108,7 +108,7 @@ Otros comandos disponibles en el frontend (definidos como scripts en `package.js
 | Perfil | Contenedores | Para qué |
 |---|---|---|
 | *(ninguno)* | `postgres` | Desarrollo normal: backend desde el IDE y frontend con Vite. |
-| `app` | `backend` y `proxy` | Monolito y frontend en contenedores, detrás del proxy: `http://localhost:8000`. |
+| `app` | `backend`, `redis` y `proxy` | Monolito y frontend en contenedores, detrás del proxy: `http://localhost:8000`. |
 | `audit` | `audit-db`, `rabbitmq` y `audit-service` | Microservicio de auditoría (F5) y broker. |
 | `context` | `context-db` y `context-service` | Microservicio de contexto externo (F4). |
 | `full` | Todos los anteriores | Arquitectura completa de la iteración 2. |
@@ -136,7 +136,9 @@ Se pueden combinar perfiles (`--profile app --profile audit`). `--build` vuelve 
 | BD de contexto | `localhost:5434` | `urbanpulse_context`; usuarios `context_owner` y `context_app`. |
 | RabbitMQ | `localhost:5672`, consola en `http://localhost:15672` | Usuario `RABBIT_USER` (por defecto `urbanpulse`). |
 
-`backend`, `audit-service` y `context-service` no se publican en el equipo: se accede a ellos a través del proxy, y F4 solo lo llama el monolito. Las bases de datos y RabbitMQ solo escuchan en `127.0.0.1`, para poder arrancar un servicio desde el IDE contra ellas.
+`backend`, `audit-service`, `context-service` y `redis` no se publican en el equipo: se accede a los dos primeros a través del proxy, y a F4 y a Redis solo los llama el monolito. Las bases de datos y RabbitMQ solo escuchan en `127.0.0.1`, para poder arrancar un servicio desde el IDE contra ellas.
+
+**Caché del panel desde el IDE:** sin Redis, el backend calcula los indicadores en PostgreSQL y avisa en el log en cada consulta. Para probar la caché, arranca uno con `docker run --rm -p 127.0.0.1:6379:6379 redis:7-alpine`; para trabajar sin ella y sin avisos, pon `SPRING_CACHE_TYPE=none` en `.env`.
 
 **Reglas para los servicios:**
 
@@ -144,7 +146,7 @@ Se pueden combinar perfiles (`--profile app --profile audit`). `--build` vuelve 
 * **Imagen:** los tres servicios Spring Boot se construyen con el mismo `docker/spring-boot.Dockerfile`; solo necesitan un `pom.xml` en su carpeta (`backend/`, `audit-service/`, `context-service/`). El perfil `context` funciona en cuanto el código de su servicio esté en `main`.
 * **Health check:** cada servicio debe responder `{"status":"UP"}` en `/actuator/health` sin autenticación, como el monolito. Compose espera a que la base de datos y el broker estén sanos antes de arrancar el servicio que depende de ellos.
 * **Usuarios de base de datos:** `docker/postgres/init-service-roles.sh` crea en el primer arranque el propietario (`*_owner`, ejecuta las migraciones Flyway) y el usuario de la aplicación (`*_app`, sin permisos sobre tablas). Cada servicio concede los permisos de sus tablas en sus migraciones ([ADR-19](adr/ADR-19-base-datos-por-servicio-migraciones.md)).
-* **Sin dependencias duras del monolito:** el backend arranca aunque F4 o el broker no estén levantados (degradación controlada, [ADR-33](adr/ADR-33-degradacion-controlada-contexto-externo.md) y [ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). Si `audit-service` no está levantado, el proxy responde 502 en `/api/audit/**` y el resto sigue funcionando.
+* **Sin dependencias duras del monolito:** el backend arranca aunque Redis, F4 o el broker no estén levantados (degradación controlada, [ADR-33](adr/ADR-33-degradacion-controlada-contexto-externo.md), [ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md) y [ADR-38](adr/ADR-38-cache-indicadores-panel-redis.md)). Si `audit-service` no está levantado, el proxy responde 502 en `/api/audit/**` y el resto sigue funcionando.
 
 **Borrar los datos de un servicio:** `docker compose --profile audit down -v` puede borrar **todos** los volúmenes del proyecto, también el de tu PostgreSQL del monolito. Para borrar solo uno, usa `docker volume rm trabajogruponube_audit_db_data` (con los contenedores parados). El script de usuarios solo se ejecuta cuando el volumen está vacío.
 

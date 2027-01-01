@@ -3,7 +3,6 @@ package com.urbanpulse.service;
 import com.urbanpulse.entity.Assignment;
 import com.urbanpulse.entity.Incident;
 import com.urbanpulse.entity.UrbanContext;
-import com.urbanpulse.enums.AssignmentStatus;
 import com.urbanpulse.enums.IncidentStatus;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -56,7 +55,7 @@ public final class IncidentSpecifications {
                 predicates.add(builder.greaterThanOrEqualTo(incident.get("reportCount"), filter.getMinReports()));
             }
             if (filter.getTechnicianId() != null) {
-                predicates.add(assignedTo(filter.getTechnicianId(), incident, query, builder));
+                predicates.add(assignedTo(filter, incident, query, builder));
             }
             return builder.and(predicates.toArray(new Predicate[0]));
         };
@@ -82,14 +81,14 @@ public final class IncidentSpecifications {
         return withoutDistrict ? builder.not(builder.exists(subquery)) : builder.exists(subquery);
     }
 
-    private static Predicate assignedTo(UUID technicianId, Root<Incident> incident, CriteriaQuery<?> query,
+    private static Predicate assignedTo(IncidentFilter filter, Root<Incident> incident, CriteriaQuery<?> query,
                                         CriteriaBuilder builder) {
         Subquery<UUID> subquery = query.subquery(UUID.class);
         Root<Assignment> assignment = subquery.from(Assignment.class);
         subquery.select(assignment.get("id")).where(
                 builder.equal(assignment.get("incidentId"), incident.get("id")),
-                builder.equal(assignment.get("technicianId"), technicianId),
-                builder.equal(assignment.get("status"), AssignmentStatus.ACTIVE));
+                builder.equal(assignment.get("technicianId"), filter.getTechnicianId()),
+                assignment.get("status").in(filter.getAssignmentStatuses()));
         return builder.exists(subquery);
     }
 }

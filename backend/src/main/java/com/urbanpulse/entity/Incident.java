@@ -1,5 +1,6 @@
 package com.urbanpulse.entity;
 
+import com.urbanpulse.cache.DashboardCacheInvalidator;
 import com.urbanpulse.enums.IncidentStatus;
 import com.urbanpulse.enums.ReportLinkType;
 import org.hibernate.annotations.DynamicUpdate;
@@ -17,6 +18,7 @@ import java.util.UUID;
 // Only the changed columns are updated. The version rejects the update of an incident that another
 // transaction changed after it was read (ADR-27).
 @Entity
+@EntityListeners(DashboardCacheInvalidator.class)
 @DynamicUpdate
 @Table(name = "incidents")
 public class Incident {

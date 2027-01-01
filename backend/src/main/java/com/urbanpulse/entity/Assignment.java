@@ -1,5 +1,6 @@
 package com.urbanpulse.entity;
 
+import com.urbanpulse.cache.DashboardCacheInvalidator;
 import com.urbanpulse.enums.AssignmentStatus;
 import javax.persistence.*;
 
@@ -12,6 +13,7 @@ import java.util.UUID;
 // Se guarda la referencia por UUID (mismo estilo que Attachment) para no acoplar
 // el modelo de persistencia a relaciones JPA complejas en esta primera versión.
 @Entity
+@EntityListeners(DashboardCacheInvalidator.class)
 @Table(name = "assignments")
 public class Assignment {
 

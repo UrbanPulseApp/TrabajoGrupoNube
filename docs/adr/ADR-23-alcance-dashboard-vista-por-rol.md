@@ -47,7 +47,7 @@
     - Filtros comunes a la lista, el mapa y los indicadores: estado (varios), categoría (varias), distrito, rango de fechas, texto, "asignadas a mí" (asignación activa con `technicianId` igual al usuario) y "con varios reportes". Las incidencias sin distrito aparecen como "Sin distrito".
     - Una clase de filtros y una `Specification` JPA compartidas por `GET /api/incidents`, `GET /api/incidents/map` (ADR-24) y `GET /api/dashboard/summary`, para que los números coincidan siempre con lo que se ve. `GET /api/incidents` añade los filtros `district`, `assignedToMe` (exige sesión y solo lo usa el personal municipal), `minReports` y estado y categoría múltiples.
     - Los tiempos entre estados no se piden a la auditoría (D-F5-06): el panel operativo no depende de un servicio restringido y con consistencia eventual.
-    - Si las consultas de agregados resultan lentas, se valorará una caché corta, siempre a partir de una medición con k6 (D-RA4-02).
+    - Si las consultas de agregados resultan lentas, se valorará una caché corta, siempre a partir de una medición con k6 (D-RA4-02). Medido y resuelto en [ADR-38](ADR-38-cache-indicadores-panel-redis.md): caché en Redis de 60 s.
   - Los indicadores son una zona independiente: si `GET /api/dashboard/summary` es lento o falla, el mapa y la lista siguen funcionando y los indicadores muestran "no disponible" (sección 7.4 del documento de diseño).
   - La lista de trabajo va paginada con el formato común de RA1 (D-RA1-01); el mapa no, por ser una consulta acotada por área y límite (ADR-24).
   - No se usa CQRS ni réplica de lectura por ahora: el volumen actual no lo justifica y se reevaluará con mediciones de k6.
@@ -61,6 +61,7 @@
   - *[ADR-26](ADR-26-criterio-modo-agrupacion-reportes.md):* Criterio y modo de agrupación de reportes. Origen del acceso directo "con sugerencias de agrupación" del operador.
   - *[ADR-37](ADR-37-rol-auditor-autorizacion-microservicio.md):* Rol AUDITOR. `AUDITOR` no ve el panel: tiene el dashboard de auditoría.
   - *[ADR-20](ADR-20-formato-comun-paginacion.md):* Formato común de paginación; la lista de trabajo del panel se pagina.
+  - *[ADR-38](ADR-38-cache-indicadores-panel-redis.md):* Caché en Redis de los indicadores del panel.
 
 - **Requisitos relacionados (Related requirements):** 
   - **F1:** Dashboard para los operadores municipales y técnicos con un mapa de incidencias, indicadores generales y filtrado.
@@ -91,3 +92,5 @@
   - Qué indicadores considera imprescindibles el cliente para operadores y para técnicos.
 
 - **Nota de implementación (Issue #120):** los filtros comunes son `IncidentFilterRequest`, `IncidentFilterResolver` e `IncidentSpecifications`, y ya los usan `GET /api/incidents` y `GET /api/incidents/map`. «Sin distrito» se pide con `district=NONE`.
+
+- **Nota de implementación (Issue #121):** `GET /api/dashboard/summary` usa la misma `Specification` que la lista y el mapa, así que los números coinciden con lo que se ve. Los hechos del periodo (altas, resoluciones y tiempos medios) usan la fecha de cada hecho y no aplican el filtro de estado. Las sugerencias de agrupación pendientes se añadirán cuando existan sus endpoints ([#118](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/118)).

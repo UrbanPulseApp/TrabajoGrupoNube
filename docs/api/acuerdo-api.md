@@ -98,6 +98,7 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Listar los técnicos activos (`GET /api/technicians`) | `OPERATOR`, `ADMIN` |
 | Listar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Cerrar o cancelar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
+| Consultar los indicadores del panel municipal (`GET /api/dashboard/summary`) | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Consultar indicadores analíticos y métricas territoriales | `OPERATOR`, `ADMIN`, `ANALYST` |
 | Consultar la auditoría (`/api/audit/**`, microservicio de auditoría, #129) | `AUDITOR`, `ADMIN` |
 | Obtener un token de acceso para la auditoría (`POST /api/auth/tokens`) | `AUDITOR`, `ADMIN` |
@@ -125,7 +126,7 @@ Ejemplo de listado: `GET /api/incidents?status=REPORTED&q=farola&page=0&size=10&
 
 #### Filtros comunes
 
-Los comparten `GET /api/incidents` y `GET /api/incidents/map`, así que la lista y el mapa seleccionan las mismas incidencias ([ADR-23](../adr/ADR-23-alcance-dashboard-vista-por-rol.md), [#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)). Todos son opcionales, se combinan con «y» y un parámetro vacío no filtra.
+Los comparten `GET /api/incidents`, `GET /api/incidents/map` y `GET /api/dashboard/summary` (§6), así que la lista, el mapa y los indicadores seleccionan las mismas incidencias ([ADR-23](../adr/ADR-23-alcance-dashboard-vista-por-rol.md), [#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)). Todos son opcionales, se combinan con «y» y un parámetro vacío no filtra.
 
 | Parámetro | Descripción |
 |---|---|
@@ -285,6 +286,36 @@ El contexto incluye:
 | Método y ruta | Acceso | Función |
 |---|---|---|
 | `GET /api/analytics/summary` | `OPERATOR`, `ADMIN`, `ANALYST` | Devuelve totales acumulados, desglose por estado, por categoría, por distrito territorial y conteos de los últimos 7 y 30 días. No cuenta las incidencias fusionadas. |
+
+### Indicadores del panel municipal (`/api/dashboard`)
+
+| Método y ruta | Acceso | Función |
+|---|---|---|
+| `GET /api/dashboard/summary` | `OPERATOR`, `TECHNICIAN`, `ADMIN` | Indicadores de las incidencias que cumplen los [filtros comunes](#filtros-comunes), calculados en la base de datos ([ADR-23](../adr/ADR-23-alcance-dashboard-vista-por-rol.md)). |
+
+```json
+{
+  "total": 42,
+  "active": 30,
+  "byStatus": { "REPORTED": 12, "VALIDATED": 6, "REJECTED": 2, "ASSIGNED": 5, "IN_PROGRESS": 6, "RESOLVED": 7, "CLOSED": 3, "REOPENED": 1, "MERGED": 0 },
+  "byCategory": [{ "name": "LIGHTING", "count": 25 }, { "name": "STREET", "count": 17 }],
+  "byDistrict": [{ "name": "Distrito Centro", "count": 40 }, { "name": null, "count": 2 }],
+  "created": 42,
+  "resolved": 11,
+  "averageHoursToValidation": 5.5,
+  "averageHoursToResolution": 71.2,
+  "mostReported": [
+    { "id": "b3f1c2a4-1e2d-4c5b-8a9f-0d1e2f3a4b5c", "title": "Semáforo averiado", "category": "TRAFFIC_LIGHT", "status": "VALIDATED", "createdAt": "2026-12-23T10:30:00", "reportCount": 3 }
+  ],
+  "myAssignments": null,
+  "calculatedAt": "2026-12-30T10:15:00"
+}
+```
+
+* **Estado actual** (`total`, `active`, `byStatus`, `byCategory`, `byDistrict` y `mostReported`): exactamente las incidencias que devuelve `GET /api/incidents` con los mismos filtros. `byStatus` incluye siempre todos los estados; `MERGED` es 0 si no se piden las fusionadas. En `byDistrict`, el nombre `null` agrupa las incidencias sin distrito conocido. `mostReported` trae hasta 5 incidencias con dos o más personas.
+* **Actividad del periodo** (`created`, `resolved` y los dos tiempos medios): no aplica el filtro `status`, y `from`/`to` se refieren a la fecha de cada hecho. Una incidencia creada en enero y resuelta en febrero cuenta como resolución de febrero. Los tiempos medios son horas desde el alta hasta la primera validación y la primera resolución, y valen `null` si no hubo ninguna. Con `assignedToMe`, la actividad incluye también las asignaciones ya completadas.
+* `myAssignments` solo lo recibe `TECHNICIAN`: sus propias asignaciones por estado (`ACTIVE`, `COMPLETED` y `CANCELLED`), con los demás filtros salvo `status` y `assignedToMe`.
+* La respuesta puede venir de una caché de hasta 60 s que se vacía al confirmar cualquier cambio de una incidencia o una asignación ([ADR-38](../adr/ADR-38-cache-indicadores-panel-redis.md)). `calculatedAt` indica cuándo se calculó.
 
 ### API del microservicio de auditoría (`/api/audit`)
 

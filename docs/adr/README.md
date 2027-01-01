@@ -2,7 +2,7 @@
 
 Índice de los ADR de UrbanPulse. Cada fila resume el estado del registro y su relación con los demás; el detalle está en cada documento.
 
-- **Siguiente número libre: ADR-38.** Antes de escribir un ADR, añade aquí su fila en la misma PR para evitar números duplicados.
+- **Siguiente número libre: ADR-39.** Antes de escribir un ADR, añade aquí su fila en la misma PR para evitar números duplicados.
 - **Un ADR no se borra.** Si deja de aplicarse, su Estado pasa a `Sustituida por ADR-NN` u `Obsoleta`, con el motivo. Si solo se amplía, sigue vigente y cita el ADR nuevo.
 - **Estados:** `Decidida` (iteración 1) y `Aceptada` (validada por el cliente en la iteración 2) significan que la decisión está vigente; `Propuesta`, que no está aprobada ni implementada. `Aceptada` no implica implementada: el avance se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 - **Formato:** Asunto, Decisión, Estado, Grupo, Supuestos, Restricciones, Posiciones, Argumento, Implicaciones, Decisiones, Requisitos, Artefactos y Principios relacionados, y Notas.
@@ -57,5 +57,6 @@ Proceden del [documento de diseño](../design-docs/documento-diseno.md), aprobad
 | [ADR-35](ADR-35-envio-eventos-sin-perdidas-outbox-broker.md) | Envío de eventos sin pérdidas con tabla de salida y broker | Aceptada | [D-F5-02](../design-docs/documento-diseno.md#d-f5-02-envío-de-eventos-sin-pérdidas) | F5 | [#104](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/104) |
 | [ADR-36](ADR-36-base-datos-auditoria-solo-insercion.md) | Base de datos de auditoría de solo inserción | Aceptada | [D-F5-03](../design-docs/documento-diseno.md#d-f5-03-base-de-datos-de-solo-inserción) | F5 | [#104](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/104) |
 | [ADR-37](ADR-37-rol-auditor-autorizacion-microservicio.md) | Rol AUDITOR y autorización en el microservicio | Aceptada | [D-F5-05](../design-docs/documento-diseno.md#d-f5-05-rol-auditor-y-autorización-en-el-microservicio) | F5 | [#104](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/104) |
+| [ADR-38](ADR-38-cache-indicadores-panel-redis.md) | Caché de los indicadores del panel en Redis | Aceptada | [D-F1-02](../design-docs/documento-diseno.md#d-f1-02-indicadores-y-endpoint-de-agregados) | F1 | [#157](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/157) |
 
 Las decisiones aceptadas que no figuran en la tabla no requieren ADR propio; la sección 8 del documento las recoge todas.

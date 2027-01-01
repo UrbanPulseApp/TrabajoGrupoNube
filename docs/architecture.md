@@ -19,6 +19,7 @@ UrbanPulse evoluciona de un monolito modular a un **monolito más microservicios
 | **Capa de Persistencia** | Spring Data JPA / Hibernate | Mapeo objeto-relacional y consultas a la base de datos. |
 | **Migraciones** | Flyway | Esquema definido por migraciones SQL versionadas (`db/migration`); Hibernate solo lo valida ([ADR-19](adr/ADR-19-base-datos-por-servicio-migraciones.md)). |
 | **Base de Datos** | PostgreSQL 16 | Persistencia relacional de usuarios, incidencias, asignaciones, adjuntos, notificaciones y roles. |
+| **Caché** | Redis 7 | Guarda 60 s los indicadores del panel. Es prescindible: sin ella se calculan en PostgreSQL ([ADR-38](adr/ADR-38-cache-indicadores-panel-redis.md)). |
 | **Seguridad** | Spring Security | Autenticación, autorización por rol, contraseñas con BCrypt, sesiones `HttpOnly` y protección CSRF ([ADR-12](adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)); identificadores `UUID` opacos contra IDOR ([ADR-10](adr/ADR-10-estandarizacion-identificadores-uuid-idor.md)). |
 | **Documentación de la API** | springdoc-openapi (OpenAPI 3 / Swagger UI) | Genera y expone la especificación OpenAPI del contrato REST. |
 | **Evidencias** | Cloudinary (SDK de Java) y disco local | Imágenes nuevas en Cloudinary, con reserva de cupo y conciliación de cargas fallidas; PDF y adjuntos antiguos en disco ([ADR-15](adr/ADR-15-imagenes-incidencias-cloudinary.md) y [ADR-07](adr/ADR-07-almacenamiento-adjuntos-evidencias.md)). |
@@ -42,6 +43,7 @@ El backend sigue una separación clara por responsabilidades:
 - **`entity`** — entidades de persistencia del dominio (`Incident`, `Report`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `GroupingDismissal`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
 - **`dto`** — objetos de transferencia que desacoplan la API de las entidades.
 - **`exception`** — manejo centralizado de errores mediante `@RestControllerAdvice` y el DTO `ApiError`.
+- **`cache`** — caché de los indicadores del panel en Redis: clave, caducidad e invalidación.
 - **`external`** — integraciones con fuentes externas mediante el patrón Adapter.
 - **`outbox`** — eventos de auditoría: los guarda en la tabla de salida, los publica en el broker, purga los antiguos y mide los pendientes.
 
