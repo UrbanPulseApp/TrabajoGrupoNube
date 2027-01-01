@@ -103,3 +103,8 @@
   - **Título:** solo es obligatorio cuando el reporte crea una incidencia.
   - **Concurrencia:** la incidencia se bloquea (`SELECT ... FOR UPDATE`) mientras se suma un reporte, e `Incident` usa `@DynamicUpdate` para que un cambio de estado simultáneo no pise `report_count`. La columna `version` llega con la fusión (#118).
   - **Evidencias:** `V3__add_report_to_attachments.sql` añade `report_id` a `attachments` y liga las evidencias existentes al reporte original de su incidencia. El límite de 4 evidencias por incidencia no cambia.
+
+- **Nota de implementación (Issue #118):**
+  - **Modelo:** `V5__add_incident_merge.sql` añade `merged_into_incident_id` y `version` a `incidents`. Los reportes cambian de incidencia solo con `Incident.absorb` e `Incident.moveReportsTo`, que recalculan `reportCount` y `lastReportedAt`.
+  - **Concurrencia:** con `version`, los cambios de estado y las asignaciones bloquean también la fila, para que un reporte simultáneo no obligue al operador a repetir la acción.
+  - **Consulta adelantada:** `GET /api/incidents/{id}/reports` llega con esta issue, porque el operador necesita ver los reportes para separarlos. El resto de consultas y `report_incident_links` siguen en la #119.

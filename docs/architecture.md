@@ -40,7 +40,7 @@ El backend sigue una separación clara por responsabilidades:
 - **`controller`** — exponen los endpoints REST y delegan en los servicios.
 - **`service`** — contienen la lógica de negocio y orquestan las operaciones.
 - **`repository`** — acceden a la base de datos mediante Spring Data JPA.
-- **`entity`** — entidades de persistencia del dominio (`Incident`, `Report`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
+- **`entity`** — entidades de persistencia del dominio (`Incident`, `Report`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `GroupingDismissal`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
 - **`dto`** — objetos de transferencia que desacoplan la API de las entidades.
 - **`exception`** — manejo centralizado de errores mediante `@RestControllerAdvice` y el DTO `ApiError`.
 - **`cache`** — caché de los indicadores del panel en Redis: clave, caducidad e invalidación.

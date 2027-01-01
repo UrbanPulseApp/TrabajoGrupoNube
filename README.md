@@ -33,13 +33,13 @@ La **iteración 2** está en implementación: panel para operadores y técnicos 
 
 ## Características principales
 
-- **Gestión de incidencias**: creación, consulta y seguimiento completo del ciclo de vida, modelado como una **máquina de estados** (`REPORTED → VALIDATED → ASSIGNED → IN_PROGRESS → RESOLVED → CLOSED`, con `REJECTED` y `REOPENED`), con historial auditado de transiciones.
+- **Gestión de incidencias**: creación, consulta y seguimiento completo del ciclo de vida, modelado como una **máquina de estados** (`REPORTED → VALIDATED → ASSIGNED → IN_PROGRESS → RESOLVED → CLOSED`, con `REJECTED`, `REOPENED` y `MERGED`), con historial auditado de transiciones.
 - **Mapa de incidencias**: los avisos de la zona visible, con color por estado e icono por categoría; al pulsar uno se abre su ficha.
 - **Ficha de cada incidencia**: página propia y enlazable con progreso, evidencias, historial, contexto urbano y avisos cercanos.
 - **Geolocalización**: ubicación de avisos en mapa con coordenadas, barrio y distrito.
 - **Mapa histórico de Málaga**: visualiza incidencias municipales resueltas publicadas por GECOR en Open Data Málaga (conjunto 2026, servido desde un CSV local del backend), con filtros por año, categoría y texto.
 - **Búsqueda, filtros, ordenación y paginación**: por estado, categoría, texto libre y rango de fechas, con paginación en servidor para evitar sobrecargar el cliente.
-- **Detección de duplicados**: identificación de posibles incidencias repetidas por proximidad geográfica y categoría.
+- **Detección de duplicados**: identificación de posibles incidencias repetidas por proximidad geográfica y categoría, con fusión y separación por el operador.
 - **Evidencias**: el backend valida y reenvía imágenes JPG/PNG/WEBP a Cloudinary; PDF y adjuntos históricos permanecen en almacenamiento local. Límite efectivo de 10 MB y cuatro evidencias, contando cargas pendientes.
 - **Asignaciones**: flujo para asignar y cerrar trabajos municipales a departamentos y técnicos.
 - **Contexto urbano enriquecido**: geocodificación, variables ambientales (clima) y estado del tráfico, con *fallbacks* documentados ante indisponibilidad.

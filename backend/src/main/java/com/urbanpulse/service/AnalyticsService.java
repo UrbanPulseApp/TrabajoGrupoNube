@@ -28,7 +28,7 @@ public class AnalyticsService {
     public AnalyticsSummaryResponse getSummary() {
         AnalyticsSummaryResponse summary = new AnalyticsSummaryResponse();
 
-        long total = incidentRepository.count();
+        long total = incidentRepository.countByStatusNot(IncidentStatus.MERGED);
         summary.setTotalIncidents(total);
 
         // Conteo por estado
@@ -79,8 +79,8 @@ public class AnalyticsService {
 
         // Incidencias recientes (últimos 7 y 30 días)
         LocalDateTime now = LocalDateTime.now();
-        summary.setIncidentsLast7Days(incidentRepository.countByCreatedAtAfter(now.minusDays(7)));
-        summary.setIncidentsLast30Days(incidentRepository.countByCreatedAtAfter(now.minusDays(30)));
+        summary.setIncidentsLast7Days(incidentRepository.countByCreatedAtAfterAndStatusNot(now.minusDays(7), IncidentStatus.MERGED));
+        summary.setIncidentsLast30Days(incidentRepository.countByCreatedAtAfterAndStatusNot(now.minusDays(30), IncidentStatus.MERGED));
 
         return summary;
     }

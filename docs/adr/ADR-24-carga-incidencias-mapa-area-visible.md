@@ -83,6 +83,6 @@
 
 - **Nota de implementación (Issue #120):**
   - **Hecho:** `GET /api/incidents/map` con los filtros comunes, `items`, `totalInBounds` y `truncated`, sin `description`. `ExplorePage` pide el área visible, vuelve a pedir al mover el mapa y avisa si hay recorte; la descripción se pide al abrir la ficha.
-  - **Solo activas por defecto:** lo aplica el frontend. La API sin `status` devuelve todos los estados en la lista y en el mapa, para que con los mismos parámetros seleccionen siempre lo mismo.
+  - **Solo activas por defecto:** lo aplica el frontend. La API sin `status` devuelve todos los estados menos `MERGED` en la lista y en el mapa, para que con los mismos parámetros seleccionen siempre lo mismo.
   - **Orden del recorte:** por `createdAt` y después por `id`, para que con la misma fecha se recorten siempre las mismas incidencias.
   - **Agrupación de marcadores (Issue #122):** `leaflet.markercluster` 1.5.3, en `IncidentMarkersLayer`, para el panel y Explorar. El histórico municipal mantiene su propia agrupación por cuadrícula.

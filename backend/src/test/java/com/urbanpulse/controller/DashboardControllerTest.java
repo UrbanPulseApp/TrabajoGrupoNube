@@ -155,6 +155,22 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.byDistrict[1].name").value((Object) null));
     }
 
+    /** Their reports already count in the incident that absorbed them (ADR-27). */
+    @Test
+    void shouldLeaveOutTheMergedIncidentsUnlessAskedFor() throws Exception {
+        incident(IncidentStatus.VALIDATED, JANUARY);
+        change(incident(IncidentStatus.MERGED, JANUARY), IncidentStatus.VALIDATED, JANUARY.plusHours(2));
+
+        JsonNode summary = getJson(SUMMARY, "", operator);
+        assertThat(summary.get("total").asLong()).isEqualTo(1);
+        assertThat(summary.get("active").asLong()).isEqualTo(1);
+        assertThat(summary.get("created").asLong()).isEqualTo(1);
+        assertThat(summary.at("/byStatus/MERGED").asLong()).isZero();
+        assertThat(sum(summary.get("byCategory"))).isEqualTo(1);
+        assertThat(summary.get("averageHoursToValidation").isNull()).isTrue();
+        assertThat(getJson(SUMMARY, "status=MERGED", operator).get("total").asLong()).isEqualTo(1);
+    }
+
     @Test
     void shouldMeasureCreationsResolutionsAndAverageTimes() throws Exception {
         Incident first = incident(IncidentStatus.CLOSED, JANUARY);

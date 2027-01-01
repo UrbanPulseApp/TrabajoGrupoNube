@@ -3,6 +3,7 @@ package com.urbanpulse.service;
 import com.urbanpulse.entity.Assignment;
 import com.urbanpulse.entity.Incident;
 import com.urbanpulse.entity.UrbanContext;
+import com.urbanpulse.enums.IncidentStatus;
 import org.springframework.data.jpa.domain.Specification;
 
 import javax.persistence.criteria.CriteriaBuilder;
@@ -26,8 +27,10 @@ public final class IncidentSpecifications {
     public static Specification<Incident> matching(IncidentFilter filter) {
         return (incident, query, builder) -> {
             List<Predicate> predicates = new ArrayList<>();
-            // Without requested statuses every incident counts: a status hidden by default goes here.
-            if (!filter.getStatuses().isEmpty()) {
+            // The merged ones only count when asked for: the incident that absorbed them does (ADR-27).
+            if (filter.getStatuses().isEmpty()) {
+                predicates.add(builder.notEqual(incident.get("status"), IncidentStatus.MERGED));
+            } else {
                 predicates.add(incident.get("status").in(filter.getStatuses()));
             }
             if (!filter.getCategories().isEmpty()) {
