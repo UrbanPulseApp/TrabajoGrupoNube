@@ -88,7 +88,7 @@ class IncidentReportCountTest {
                         .param("minLatitude", "36").param("maxLatitude", "37")
                         .param("minLongitude", "-5").param("maxLongitude", "-4"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id == '" + id + "')].reportCount", contains(1)));
+                .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].reportCount", contains(1)));
     }
 
     @Test

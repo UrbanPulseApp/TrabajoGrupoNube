@@ -1,6 +1,6 @@
 # Pruebas de carga k6 y observabilidad
 
-Los cuatro experimentos y sus resultados están documentados en [`docs/resultados-k6.md`](../../docs/resultados-k6.md).
+Los cinco experimentos y sus resultados están documentados en [`docs/resultados-k6.md`](../../docs/resultados-k6.md).
 
 ## Requisitos y arranque
 
@@ -44,7 +44,7 @@ k6 run --env BASE_URL=http://localhost:8081 pruebas/k6/experimento1.js
 
 El dashboard de k6 se sirve en `http://localhost:5665`; el informe HTML se genera al terminar. Grafana/Prometheus permiten correlacionar esa carga con métricas del backend.
 
-Los experimentos 1–4 aplican el mismo límite de aceptación: p95 menor de 500 ms por operación y menos de 1 % de errores HTTP. En los ejecutores de llegada también se exige `dropped_iterations=0`.
+Los experimentos 1–5 aplican el mismo límite de aceptación: p95 menor de 500 ms por operación y menos de 1 % de errores HTTP. En los ejecutores de llegada también se exige `dropped_iterations=0`.
 
 ## Experimento 1: línea base de endpoints
 
@@ -147,3 +147,23 @@ La carga de escritura y modificación es persistente. Al terminar, detén el bac
 ```sh
 docker compose exec -T postgres dropdb -U postgres --force urbanpulse_k6
 ```
+
+## Experimento 5: caché de los indicadores del panel
+
+Mide `GET /api/dashboard/summary` sin caché y con Redis ([ADR-38](../../docs/adr/ADR-38-cache-indicadores-panel-redis.md)). Usa la base desechable `urbanpulse_k6`, sembrada como en el experimento 4 y completada con distritos, historial y asignaciones. Arranca antes el backend contra esa base, para que cree las tablas y los usuarios de prueba:
+
+```powershell
+docker compose cp pruebas/k6/sql/seed-volume.sql postgres:/tmp/seed-volume.sql
+docker compose cp pruebas/k6/sql/seed-dashboard.sql postgres:/tmp/seed-dashboard.sql
+docker compose exec -T postgres psql -U postgres -d urbanpulse_k6 -v target_rows=100000 -f /tmp/seed-volume.sql
+docker compose exec -T postgres psql -U postgres -d urbanpulse_k6 -f /tmp/seed-dashboard.sql
+docker run -d --rm --name k6-redis -p 127.0.0.1:6379:6379 redis:7-alpine
+```
+
+Mide primero con `$env:SPRING_CACHE_TYPE = 'none'` y después, tras reiniciar el backend, con `$env:SPRING_CACHE_TYPE = 'redis'`, siempre con el perfil `k6`. Haz una pasada corta de calentamiento y tres de medición en cada variante:
+
+```sh
+k6 run --env BASE_URL=http://localhost:8081 --env DURATION_SECONDS=20 pruebas/k6/experimento5.js
+```
+
+`VUS` (20) es el número de usuarios sin pausa y `SECONDS_BETWEEN_CHANGES` (5), los segundos entre altas, que vacían la caché; con 0 no hay altas. Los aciertos y fallos están en `http://localhost:8081/actuator/prometheus`, en `cache_gets_total{cache="dashboard-summary"}`: resta el valor de antes al de después. Vacía la caché entre pasadas con `docker exec k6-redis redis-cli flushall`.

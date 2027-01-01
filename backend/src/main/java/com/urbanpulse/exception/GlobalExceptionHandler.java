@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -19,9 +20,12 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.urbanpulse.security.token.TokenIssuingUnavailableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import javax.persistence.OptimisticLockException;
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -52,6 +56,15 @@ public class GlobalExceptionHandler {
                                                          HttpServletRequest request) {
         return build(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Authentication failed",
                 "El correo o la contraseña no son válidos.", request, null);
+    }
+
+    // A public endpoint with an option that needs a session (e.g. the assignedToMe filter). Same body as
+    // the 401 of SecurityConfiguration.
+    @ExceptionHandler(AuthenticationCredentialsNotFoundException.class)
+    public ResponseEntity<ApiError> handleLoginRequired(AuthenticationCredentialsNotFoundException ex,
+                                                        HttpServletRequest request) {
+        return build(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication required",
+                "Inicia sesión para continuar.", request, null);
     }
 
     // Authorization decided inside a controller (e.g. a role that cannot obtain an access token).
@@ -101,6 +114,23 @@ public class GlobalExceptionHandler {
                 "Report target not eligible", ex.getMessage(), request, null);
     }
 
+    @ExceptionHandler(IncidentStateConflictException.class)
+    public ResponseEntity<ApiError> handleIncidentStateConflict(IncidentStateConflictException ex,
+                                                                HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, "INCIDENT_STATE_CONFLICT",
+                "Incident state conflict", ex.getMessage(), request, null);
+    }
+
+    // Somebody else changed the same data first (ADR-27). The JPA exception comes from explicit locks,
+    // which Spring does not translate outside a repository.
+    @ExceptionHandler({ConcurrencyFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<ApiError> handleConcurrentModification(Exception ex, HttpServletRequest request) {
+        log.warn("Modificación concurrente en {}: {}", request.getRequestURI(), ex.getMessage());
+        return build(HttpStatus.CONFLICT, "CONCURRENT_MODIFICATION", "Concurrent modification",
+                "Otra persona acaba de cambiar estos datos. Vuelve a cargar la página y repite la acción.",
+                request, null);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex,
                                                      HttpServletRequest request) {
@@ -115,7 +145,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class,
-            HttpMessageNotReadableException.class})
+            HttpMessageNotReadableException.class, BindException.class})
     public ResponseEntity<ApiError> handleBadRequest(Exception ex, HttpServletRequest request) {
         String detail = "La solicitud contiene un parámetro o valor no válido.";
         if (ex instanceof IllegalArgumentException && ex.getMessage() != null) {

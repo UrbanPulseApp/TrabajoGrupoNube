@@ -97,7 +97,7 @@ html[data-theme="dark"] .btn-primary:hover:not(:disabled) { background: var(--br
 .status-assigned { --c: var(--st-assigned); }
 .status-in_progress { --c: var(--st-in_progress); }
 .status-resolved { --c: var(--st-resolved); }
-.status-closed { --c: var(--st-closed); }
+.status-closed, .status-merged { --c: var(--st-closed); }
 .status-reopened { --c: var(--st-reopened); }
 .status-rejected { --c: var(--st-rejected); }
 

@@ -52,6 +52,7 @@
 
 * **Backend:** Java 11, Spring Boot 2.6, Spring Web, Spring Data JPA (Hibernate), Flyway (migraciones SQL versionadas en `backend/src/main/resources/db/migration`; Hibernate solo valida el esquema, ADR-19), Spring Security, SpringDoc OpenAPI (`/swagger-ui.html`), Jackson.
 * **Frontend:** React, Vite (Node 20 recomendado en `.nvmrc`), React Leaflet (mapas interactivos centrados en Málaga), CSS modularizado por componente/vista con soporte de temas (`theme.css`, `ui.css`).
+* **Caché:** Redis 7, solo para los indicadores del panel y prescindible (ADR-38).
 * **Base de Datos:** PostgreSQL 16 (orquestada en desarrollo local mediante `docker-compose.yml`).
 * **Configuración 12-Factor App:** Variables de entorno definidas en `.env` (ignorado en `.gitignore` junto con el directorio local de adjuntos) a partir de `.env.example`.
 
@@ -90,6 +91,7 @@
     │       │   ├── exception/       # GlobalExceptionHandler y excepciones de negocio
     │       │   ├── external/        # Patrón Adapter + servicios de contexto urbano y mocks resilientes
     │       │   ├── mapper/          # Conversores explícitos entre entidades y DTOs
+    │       │   ├── outbox/          # Eventos de auditoría: tabla de salida y publicación en RabbitMQ (ADR-35)
     │       │   ├── repository/      # Repositorios Spring Data JPA y JpaSpecificationExecutor
     │       │   └── service/         # Lógica de negocio, reglas de transición y transacciones
     │       ├── main/resources/
@@ -111,13 +113,14 @@
             ├── App.jsx
             ├── main.jsx
             ├── components/
+            │   ├── dashboard/       # Filtros, indicadores y lista de trabajo del panel municipal
             │   ├── incidents/       # Tarjetas, vista previa, contexto urbano, galería, timeline, stepper y operaciones
             │   ├── layout/          # AppShell, selector de tema y menú de usuario
             │   ├── map/             # Superficie Leaflet, capas de incidencias, capa histórica y selector de coordenadas
             │   └── ui/              # Componentes base reutilizables (badges, pills, estados, iconos)
             ├── context/             # AuthContext, ThemeContext, ToastContext
-            ├── lib/                 # Metadatos de categorías/estados y utilidades de UI
-            ├── pages/               # Vistas principales (Exploración, Reporte, Detalle, Histórico, Analítica, Login)
+            ├── lib/                 # Metadatos de categorías/estados, hooks de carga (mapa por área visible) y utilidades de UI
+            ├── pages/               # Vistas principales (Exploración, Panel, Reporte, Detalle, Histórico, Analítica, Login)
             ├── services/            # Cliente HTTP centralizado (ApiClient.js) y servicios de dominio
             └── styles/              # Tokens de diseño y temas (theme.css, ui.css)
 
@@ -144,18 +147,24 @@
   * La fuente de verdad es `IncidentStatus.canTransitionTo`; este listado y `acuerdo-api.md` deben coincidir con él.
   * `REPORTED` -> `VALIDATED` | `REJECTED` (el rechazo exige motivo, `reason`)
   * `VALIDATED` -> `ASSIGNED` | `REJECTED` (el rechazo exige motivo, `reason`)
+  * `REPORTED` y `VALIDATED` -> `MERGED`, solo al fusionarla en otra incidencia (`IncidentGroupingService.merge`); `PATCH /api/incidents/{id}` lo rechaza con `422`.
   * `ASSIGNED` -> `IN_PROGRESS` | `VALIDATED`
   * `IN_PROGRESS` -> `RESOLVED`
   * `RESOLVED` -> `CLOSED` | `REOPENED`
   * `REOPENED` -> `ASSIGNED` | `IN_PROGRESS`
-  * `REJECTED` y `CLOSED` son estados finales.
+  * `REJECTED`, `CLOSED` y `MERGED` son estados finales (`IncidentStatus.isFinal`).
   * A `ASSIGNED` solo se llega creando una asignación (`AssignmentService.create`); `PATCH /api/incidents/{id}` lo rechaza con `422`. `ASSIGNED` -> `VALIDATED` cancela la asignación activa en la misma transacción.
 * **Invariantes Operativas:**
   * **Asignaciones:** Solo se admite **una asignación activa simultánea** por incidencia, y únicamente cuando la incidencia se encuentra en estado `VALIDATED` o `REOPENED`. El técnico es opcional y debe ser un usuario activo con rol `TECHNICIAN`; el formulario los obtiene de `GET /api/technicians` (`OPERATOR` y `ADMIN`, solo `id` y nombre). Tanto operadores/administradores como el técnico asignado (`TECHNICIAN`) pueden actualizar el progreso y las notas técnicas mediante `PATCH /api/incidents/{incidentId}/assignments/{assignmentId}`.
   * **Evidencias (`Attachment`):** Validación estricta de tipos MIME permitidos (`JPEG`, `PNG`, `WEBP`, `PDF`), tamaño máximo por archivo (10 MB) y límite máximo de archivos por incidencia (4), protegiendo el almacenamiento frente a *path traversal*.
-  * **Agrupación de reportes (ADR-26):** un reporte solo se puede sumar a una incidencia activa (`IncidentStatus.isActive`, incluye `REOPENED`), de la misma categoría y dentro del radio `REPORT_GROUPING_RADIUS_METERS` (50 m por defecto). La regla está en `ReportGroupingCriterion` y nada se agrupa sin confirmación de una persona. El frontend no guarda ningún radio propio. La incidencia se bloquea al sumar un reporte y `Incident` usa `@DynamicUpdate` para que un cambio de estado simultáneo no pise `reportCount`.
+  * **Agrupación de reportes (ADR-26):** un reporte solo se puede sumar a una incidencia activa (`IncidentStatus.isActive`, incluye `REOPENED`), de la misma categoría y dentro del radio `REPORT_GROUPING_RADIUS_METERS` (50 m por defecto). La regla está en `ReportGroupingCriterion` y nada se agrupa sin confirmación de una persona. El frontend no guarda ningún radio propio. La incidencia se bloquea (`findByIdForUpdate`) al sumar un reporte, cambiar su estado o asignarla. Un reporte para una incidencia fusionada se añade a la principal.
+  * **Fusionar y separar (ADR-27, `IncidentGroupingService`):** los reportes solo se mueven con `Incident.absorb` e `Incident.moveReportsTo`, junto con sus evidencias y en una sola transacción. `Incident` lleva `@Version`: si otra operación cambió antes alguna de las incidencias, la segunda recibe `409 CONCURRENT_MODIFICATION`. Una fusionada conserva su historial, apunta a la principal con `mergedIntoIncidentId` y queda fuera por defecto de listados, mapa y totales: toda consulta nueva debe excluir `MERGED`. Las sugerencias (`GroupingSuggestionService`) se calculan al consultarlas y solo se guardan los descartes (`grouping_dismissals`).
   * **Cálculo Espacial:** Las consultas de proximidad (vinculación de `UrbanAsset` cercanos y detección preventiva de duplicados en `/api/incidents/duplicates`) aplican prefiltrado por *bounding box* seguido de cálculo métrico mediante la fórmula de **Haversine**.
   * **Paginación (ADR-20, `com.urbanpulse.pagination.PageParameters`):** los listados que crecen sin límite (`GET /api/incidents`, asignaciones de una incidencia, notificaciones de un usuario y técnicos activos) devuelven el `Page` de Spring con `page` desde 0 y `size` 1-100 (por defecto 20), con `id` como último criterio de orden. Todo listado nuevo debe construir su `Pageable` con `PageParameters.of`. Las capas de mapa (`/api/incidents/map`, `/api/opendata/incidents`) no se paginan: se limitan con `limit` (máximo 5.000) e informan del recorte.
+  * **Eventos de auditoría (ADR-34 y ADR-35, `com.urbanpulse.outbox`):** todo cambio de estado de una incidencia guarda su `StatusChange` y su evento en `outbox_events` en la misma transacción, con `AuditEventPublisher.record`. Nunca se llama al broker desde un servicio: lo hace después `OutboxRelay`, así que la caída de RabbitMQ no afecta al flujo de incidencias. Los eventos no llevan nombres, correos ni contraseñas, y su formato es un contrato con `audit-service` (`acuerdo-api.md`).
+  * **Filtros comunes (ADR-23, `IncidentFilterRequest`):** la lista (`GET /api/incidents`) y el mapa (`GET /api/incidents/map`) reciben los mismos filtros. `IncidentFilterResolver` los valida y normaliza, y `IncidentSpecifications.matching` es el **único** sitio donde se traducen a consulta: un filtro nuevo o un estado oculto por defecto se añade ahí. `assignedToMe` usa siempre el usuario de la sesión.
+  * **Indicadores del panel (ADR-23, `DashboardSummaryCalculator`):** `GET /api/dashboard/summary` (`OPERATOR`, `TECHNICIAN` y `ADMIN`) agrega en la base de datos con la misma `Specification` que la lista y el mapa. `created`, `resolved` y los tiempos medios ignoran el filtro de estado y usan la fecha del hecho; solo cuentan la primera validación y la primera resolución. `myAssignments` solo se rellena para `TECHNICIAN`. El resultado se guarda en Redis (`com.urbanpulse.cache`, ADR-38): la clave lleva todos los filtros y el UUID del técnico, y un *listener* JPA de `Incident` y `Assignment` lo invalida tras el commit. Un filtro nuevo debe añadirse a `DashboardCacheKeyGenerator`, y una modificación masiva con SQL o JPQL debe vaciar la caché.
+  * **Mapa por área visible (ADR-24):** `GET /api/incidents/map` responde `items`, `totalInBounds` y `truncated`, sin `description`. En el frontend se pide con `useMapIncidents`, y si `truncated` es `true` hay que avisar del recorte.
   * **Datos Abiertos Históricos:** Ingesta local desde `backend/src/main/resources/data/gecor/` (coordenadas WGS84 EPSG:4326 con `LONGITUD` y `LATITUD`) para visualización y análisis histórico sin depender de disponibilidad de red externa.
 
 ### C. Seguridad, RBAC y Manejo Global de Errores
@@ -179,17 +188,24 @@
   * `ThemeContext.jsx`: Alternancia de tema claro/oscuro (`ThemeToggle.jsx` + `theme.css`).
   * `ToastContext.jsx`: Sistema de notificaciones visuales en interfaz.
 * **Patrones de Interfaz y Red:**
-  * **Capa HTTP Unificada (`frontend/src/services/`):** Todas las peticiones al backend pasan por `ApiClient.js` y los servicios de dominio (`AuthService.js`, `IncidentService.js`, `ReportService.js`), enviando siempre `credentials: 'include'` y parseando errores `ApiError`.
+  * **Capa HTTP Unificada (`frontend/src/services/`):** Todas las peticiones al backend pasan por `ApiClient.js` y los servicios de dominio (`AuthService.js`, `IncidentService.js`, `ReportService.js`, `GroupingService.js`), enviando siempre `credentials: 'include'` y parseando errores `ApiError`.
+  * **Panel municipal (`DashboardPage.jsx`, `/panel`, ADR-23):** solo para `isStaff`. Indicadores, mapa y lista reciben los mismos filtros de `usePanelFilters`, que los guarda en la URL y aplica los valores por defecto de cada rol. Cada zona pide sus datos y falla por separado.
   * **Prevención de Condiciones de Carrera:** Las vistas de listado y filtrado dinámico (`ExplorePage.jsx`) cancelan peticiones en vuelo obsoletas mediante `AbortController`.
-  * **Flujos Clave de Usuario:** Exploración sobre mapa de Málaga (`MapSurface.jsx`), reporte geolocalizado en el que el ciudadano dice si es uno de los problemas ya avisados cerca, con subida en dos fases (`ReportPage.jsx` + `PickerMap.jsx`), gestión operativa adaptada al rol (`IncidentDetailPage.jsx` + `IncidentOperations.jsx`), consulta de histórico abierto (`HistoricPage.jsx`) y analítica territorial (`AnalyticsPage.jsx`).
+  * **Flujos Clave de Usuario:** Exploración sobre mapa de Málaga (`MapSurface.jsx`), reporte geolocalizado en el que el ciudadano dice si es uno de los problemas ya avisados cerca, con subida en dos fases (`ReportPage.jsx` + `PickerMap.jsx`), gestión operativa adaptada al rol (`IncidentDetailPage.jsx` + `IncidentOperations.jsx`), revisión de duplicadas, fusión y separación para `OPERATOR` y `ADMIN` (`IncidentGrouping.jsx`), consulta de histórico abierto (`HistoricPage.jsx`) y analítica territorial (`AnalyticsPage.jsx`).
 
 ---
 
 ## 6. Ejecución y Verificación en Desarrollo Local
 
+**Para mostrar o probar la aplicación entera** (todo en Docker, en `http://localhost:8000`):
+
+        docker compose --profile app up -d --build
+
+**Para programar y hacer pruebas:**
+
 1. **Levantar PostgreSQL 16 con Docker Compose:**
 
-        docker compose up -d
+        docker compose up -d postgres
 
 2. **Arrancar el Backend (Spring Boot en `http://localhost:8080`, Swagger UI en `/swagger-ui.html`):**
 
@@ -213,7 +229,7 @@
 
 ### Iteración 2: decisiones aceptadas y pendientes de implementar
 
-El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), la emisión de tokens del monolito (ADR-17, sección 4.C), los reportes ciudadanos con su alta (ADR-25 y ADR-26, secciones 4.A y 4.B; faltan las sugerencias al operador), el proxy de entrada y el broker (ADR-16 y ADR-18) y el microservicio de auditoría (`audit-service/`, ADR-36 y ADR-37; faltan los eventos que publica el monolito, [#115](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/115), y el dashboard, [#131](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/131)), que ya están implementados:
+El cliente aprobó el diseño el 2026-12-01. La implementación se sigue en la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135) y el índice de decisiones está en `docs/adr/README.md`. Lo que sigue es el objetivo, no el estado actual del código, salvo las imágenes en Cloudinary (ADR-15), la emisión de tokens del monolito (ADR-17, sección 4.C), los reportes ciudadanos con su alta (ADR-25 y ADR-26, secciones 4.A y 4.B), las sugerencias al operador con la fusión y la separación (ADR-27, sección 4.B; faltan el historial de vínculos, las notificaciones y sus eventos, [#119](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/119)), el proxy de entrada y el broker (ADR-16 y ADR-18) y el microservicio de auditoría (`audit-service/`, ADR-36 y ADR-37; falta el dashboard, [#131](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/131)) con la tabla de salida que le envía `IncidentReported` e `IncidentStatusChanged` (ADR-35, sección 4.B; faltan los demás eventos del catálogo de ADR-34), que ya están implementados:
 
 * **Servicios:** el monolito conserva el dominio de incidencias y la sesión; se añaden los microservicios de contexto externo (F4) y de auditoría (F5), cada uno con su propia base de datos PostgreSQL y sus migraciones (ADR-19, ADR-30 y ADR-36). No se comparten tablas, claves foráneas ni entidades entre servicios.
 * **Comunicación:** REST síncrono del monolito a F4 (ADR-31) y eventos durables hacia F5 mediante tabla de salida y broker (ADR-16, ADR-34 y ADR-35). Un proxy de entrada da al frontend un único origen (ADR-18).

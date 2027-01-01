@@ -64,7 +64,7 @@
   - **RF08:** Mapa y capas urbanas.
 
 - **Artefactos relacionados (Related artifacts):** 
-  Previstos para la implementación; ninguno está implementado todavía:
+  Previstos para la implementación (las notas del final indican lo que ya está hecho):
   - `GET /api/incidents/map` con los filtros comunes y la respuesta `MapIncidentsResponse` (`items`, `totalInBounds` y `truncated`).
   - `MapIncidentResponse` sin `description` y con `reportCount`.
   - `getMapIncidents` en `frontend/src/services/IncidentService.js` e `IncidentMarkersLayer`, con la librería de agrupación de marcadores para Leaflet.
@@ -80,3 +80,9 @@
   Registrado en la Issue #101. Decisión de origen: [D-F1-03](../design-docs/documento-diseno.md#d-f1-03-carga-de-muchas-incidencias-en-el-mapa), aceptada por el cliente el 2026-12-01 ([acta](../design-docs/validacion-cliente.md)).
   D-F1-03 no fija un valor nuevo para el límite del mapa; hoy es de 5000 incidencias.
   Cuestión abierta de la sección 6.2 que afecta a este ADR: si basta con actualizar el mapa al cambiar filtros o moverlo, o se necesita refresco periódico. La decisión no incluye actualizaciones en tiempo real.
+
+- **Nota de implementación (Issue #120):**
+  - **Hecho:** `GET /api/incidents/map` con los filtros comunes, `items`, `totalInBounds` y `truncated`, sin `description`. `ExplorePage` pide el área visible, vuelve a pedir al mover el mapa y avisa si hay recorte; la descripción se pide al abrir la ficha.
+  - **Solo activas por defecto:** lo aplica el frontend. La API sin `status` devuelve todos los estados menos `MERGED` en la lista y en el mapa, para que con los mismos parámetros seleccionen siempre lo mismo.
+  - **Orden del recorte:** por `createdAt` y después por `id`, para que con la misma fecha se recorten siempre las mismas incidencias.
+  - **Agrupación de marcadores (Issue #122):** `leaflet.markercluster` 1.5.3, en `IncidentMarkersLayer`, para el panel y Explorar. El histórico municipal mantiene su propia agrupación por cuadrícula.

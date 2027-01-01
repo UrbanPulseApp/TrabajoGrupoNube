@@ -75,6 +75,12 @@ public class Report {
         this.createdAt = createdAt;
     }
 
+    /** The report changes incident, never its content. Only {@link Incident} moves its reports. */
+    void moveTo(Incident newIncident, ReportLinkType newLinkType) {
+        this.incident = newIncident;
+        this.linkType = newLinkType;
+    }
+
     public UUID getId() {
         return id;
     }

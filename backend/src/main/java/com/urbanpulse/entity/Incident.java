@@ -1,5 +1,6 @@
 package com.urbanpulse.entity;
 
+import com.urbanpulse.cache.DashboardCacheInvalidator;
 import com.urbanpulse.enums.IncidentStatus;
 import com.urbanpulse.enums.ReportLinkType;
 import org.hibernate.annotations.DynamicUpdate;
@@ -9,12 +10,15 @@ import javax.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
-// Only the changed columns are updated: a status change must not overwrite the report counter that
-// another transaction has just incremented, nor the other way round.
+// Only the changed columns are updated. The version rejects the update of an incident that another
+// transaction changed after it was read (ADR-27).
 @Entity
+@EntityListeners(DashboardCacheInvalidator.class)
 @DynamicUpdate
 @Table(name = "incidents")
 public class Incident {
@@ -55,6 +59,14 @@ public class Incident {
 
     @Column(nullable = false)
     private LocalDateTime lastReportedAt;
+
+    // Incident that absorbed this one; only set in MERGED.
+    @Column
+    private UUID mergedIntoIncidentId;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     public Incident() {
     }
@@ -97,6 +109,44 @@ public class Incident {
         }
         lastReportedAt = reportedAt;
         return report;
+    }
+
+    /**
+     * Takes all the reports of a duplicate, which from now on points to this incident (ADR-27).
+     * Changing the status of the duplicate to MERGED is up to the caller, which records it.
+     */
+    public void absorb(Incident duplicate) {
+        transfer(duplicate, this, new ArrayList<>(duplicate.reports), ReportLinkType.MERGED);
+        duplicate.mergedIntoIncidentId = id;
+    }
+
+    /** Moves some reports to another incident; at least one has to stay here (ADR-27). */
+    public void moveReportsTo(Incident other, List<Report> chosen) {
+        if (!reports.containsAll(chosen)) {
+            throw new IllegalStateException("Only the reports of this incident can be moved");
+        }
+        if (chosen.size() >= reports.size()) {
+            throw new IllegalStateException("The incident must keep at least one report");
+        }
+        transfer(this, other, chosen, ReportLinkType.SPLIT);
+    }
+
+    private static void transfer(Incident from, Incident to, List<Report> moved, ReportLinkType linkType) {
+        from.reports.removeAll(moved);
+        for (Report report : moved) {
+            report.moveTo(to, linkType);
+            to.reports.add(report);
+        }
+        from.refreshReportSummary();
+        to.refreshReportSummary();
+    }
+
+    private void refreshReportSummary() {
+        long withoutAuthor = reports.stream().filter(report -> report.getReporterId() == null).count();
+        long people = reports.stream().map(Report::getReporterId).filter(Objects::nonNull).distinct().count();
+        reportCount = (int) (withoutAuthor + people);
+        reports.stream().map(Report::getCreatedAt).max(Comparator.naturalOrder())
+                .ifPresent(latest -> lastReportedAt = latest);
     }
 
     public UUID getId() {
@@ -173,6 +223,14 @@ public class Incident {
 
     public LocalDateTime getLastReportedAt() {
         return lastReportedAt;
+    }
+
+    public UUID getMergedIntoIncidentId() {
+        return mergedIntoIncidentId;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     @PrePersist

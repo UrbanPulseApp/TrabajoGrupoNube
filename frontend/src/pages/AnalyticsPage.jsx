@@ -5,6 +5,7 @@ import { getAnalyticsSummary } from "../services/IncidentService.js";
 import { STATUSES, STATUS_LABEL, categoryLabel } from "../lib/incidentMeta.js";
 import useDocumentTitle from "../lib/useDocumentTitle.js";
 import { useAuth } from "../context/AuthContext.jsx";
+import BarList from "../components/ui/BarList.jsx";
 import StateBox from "../components/ui/StateBox.jsx";
 import "./AnalyticsPage.css";
 
@@ -22,22 +23,6 @@ function Donut({ entries, total }) {
       <text x="21" y="20.5" textAnchor="middle" className="donut-total">{total}</text>
       <text x="21" y="25.5" textAnchor="middle" className="donut-caption">avisos</text>
     </svg>
-  );
-}
-
-function Bars({ entries, total, label }) {
-  const max = Math.max(...entries.map(([, count]) => count), 1);
-  return (
-    <ul className="bar-list">
-      {entries.map(([name, count]) => (
-        <li key={name}>
-          <span className="bar-name">{label(name)}</span>
-          <span className="bar-track"><span className="bar-fill" style={{ width: `${(count / max) * 100}%` }} /></span>
-          <b className="tabular">{count}</b>
-          <small className="tabular">{total > 0 ? Math.round((count / total) * 100) : 0}%</small>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -118,11 +103,11 @@ export default function AnalyticsPage() {
             </section>
             <section className="panel">
               <h2 className="panel-title">Por categoría</h2>
-              {categoryEntries.length === 0 ? <p className="field-hint">Todavía no hay avisos.</p> : <Bars entries={categoryEntries} total={total} label={categoryLabel} />}
+              {categoryEntries.length === 0 ? <p className="field-hint">Todavía no hay avisos.</p> : <BarList entries={categoryEntries} total={total} label={categoryLabel} />}
             </section>
             <section className="panel charts-wide">
               <h2 className="panel-title">Por distrito</h2>
-              {districtEntries.length === 0 ? <p className="field-hint">Aún no hay avisos con distrito identificado.</p> : <Bars entries={districtEntries} total={total} label={(name) => name} />}
+              {districtEntries.length === 0 ? <p className="field-hint">Aún no hay avisos con distrito identificado.</p> : <BarList entries={districtEntries} total={total} />}
             </section>
           </div>
         </>

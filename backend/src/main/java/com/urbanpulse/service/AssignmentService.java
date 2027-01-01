@@ -12,6 +12,9 @@ import com.urbanpulse.enums.IncidentStatus;
 import com.urbanpulse.enums.Role;
 import com.urbanpulse.exception.InvalidTransitionException;
 import com.urbanpulse.exception.ResourceNotFoundException;
+import com.urbanpulse.outbox.AuditEventPublisher;
+import com.urbanpulse.outbox.AuditEventTypes;
+import com.urbanpulse.outbox.IncidentStatusChangedPayload;
 import com.urbanpulse.repository.AssignmentRepository;
 import com.urbanpulse.repository.IncidentRepository;
 import com.urbanpulse.pagination.PageParameters;
@@ -38,24 +41,28 @@ public class AssignmentService {
     private final StatusChangeRepository statusChangeRepository;
     private final UserRepository userRepository;
     private final CurrentUserProvider currentUserProvider;
+    private final AuditEventPublisher auditEventPublisher;
 
     public AssignmentService(AssignmentRepository assignmentRepository,
                              IncidentRepository incidentRepository,
                              StatusChangeRepository statusChangeRepository,
                              UserRepository userRepository,
-                             CurrentUserProvider currentUserProvider) {
+                             CurrentUserProvider currentUserProvider,
+                             AuditEventPublisher auditEventPublisher) {
         this.assignmentRepository = assignmentRepository;
         this.incidentRepository = incidentRepository;
         this.statusChangeRepository = statusChangeRepository;
         this.userRepository = userRepository;
         this.currentUserProvider = currentUserProvider;
+        this.auditEventPublisher = auditEventPublisher;
     }
 
     @Transactional
     public AssignmentResponse create(UUID incidentId, CreateAssignmentRequest request) {
 
         // La incidencia debe existir antes de asignarla (404 si no existe).
-        Incident incident = incidentRepository.findById(incidentId)
+        // Row lock: a report that arrives meanwhile waits instead of making the operator retry.
+        Incident incident = incidentRepository.findByIdForUpdate(incidentId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Incidencia no encontrada: " + incidentId)
                 );
@@ -164,6 +171,8 @@ public class AssignmentService {
         change.setActorId(currentUserProvider.getCurrentUserId().orElse(null));
 
         statusChangeRepository.save(change);
+        auditEventPublisher.record(AuditEventTypes.INCIDENT_STATUS_CHANGED, incident.getId(),
+                new IncidentStatusChangedPayload(previous, newStatus, reason));
     }
 
     // One query per page instead of one per assignment.

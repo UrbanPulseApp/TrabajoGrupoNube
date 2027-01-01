@@ -34,7 +34,6 @@ public class UrbanArea {
     @Column(name = "name", nullable = false, length = 200)
     private String name;
 
-
     @Column(name = "boundary", nullable = false, columnDefinition = "text")
     private String boundary;
 
@@ -52,6 +51,16 @@ public class UrbanArea {
         this.name = name;
         this.boundary = boundary;
         this.ingestedAt = ingestedAt;
+    }
+
+    public boolean updateFrom(UrbanArea incoming) {
+        if (name.equals(incoming.name) && boundary.equals(incoming.boundary)) {
+            return false;
+        }
+        name = incoming.name;
+        boundary = incoming.boundary;
+        ingestedAt = incoming.ingestedAt;
+        return true;
     }
 
     public UUID getId() {

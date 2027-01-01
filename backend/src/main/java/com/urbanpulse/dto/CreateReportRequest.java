@@ -12,7 +12,7 @@ import java.util.UUID;
  * confirmed by the citizen as the same problem; without it, it creates a new one.
  */
 @TitleRequiredForNewIncident
-public class CreateReportRequest {
+public class CreateReportRequest implements NewIncidentTitle {
 
     // Incident that the citizen recognised as the same problem (ADR-26).
     private UUID targetIncidentId;
@@ -40,6 +40,7 @@ public class CreateReportRequest {
     public CreateReportRequest() {
     }
 
+    @Override
     public UUID getTargetIncidentId() {
         return targetIncidentId;
     }
@@ -48,6 +49,7 @@ public class CreateReportRequest {
         this.targetIncidentId = targetIncidentId;
     }
 
+    @Override
     public String getTitle() {
         return title;
     }

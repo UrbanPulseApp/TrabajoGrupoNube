@@ -20,6 +20,8 @@ PostgreSQL **no** hace falta instalarlo en el equipo: se ejecuta mediante Docker
 
 ## 2. Preparación del entorno local
 
+Los apartados 2.3 a 2.5 encienden la aplicación **para programar**: base de datos en Docker, y backend y frontend en tu equipo. Si solo quieres **mostrarla o probarla entera**, haz los apartados 2.1 y 2.2 y ejecuta `docker compose --profile app up -d --build`: queda en `http://localhost:8000` (ver [2.6](#26-arquitectura-completa-con-docker-compose-iteración-2)).
+
 ### 2.1. Clonar el repositorio
 
 ```bash
@@ -44,7 +46,7 @@ Revisa las variables de `.env` y ajusta sus valores si fuera necesario. El fiche
 El proyecto usa `docker-compose.yml` para PostgreSQL 16:
 
 ```bash
-docker compose up -d
+docker compose up -d postgres
 ```
 
 Comprobar el estado de los contenedores:
@@ -70,7 +72,7 @@ mvn spring-boot:run
 
 El servidor quedará disponible en `http://localhost:8080`.
 
-**Administrador inicial:** para crear el primer administrador, configura `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` en las variables de entorno de la configuración de ejecución (p. ej. IntelliJ) antes de iniciar Spring. La contraseña debe tener **al menos 12 caracteres**. Si ambas variables están vacías, no se crea una cuenta administrativa; **no hay credenciales por defecto**.
+**Administrador inicial:** para crear el primer administrador, configura `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` en las variables de entorno de la configuración de ejecución (p. ej. IntelliJ) antes de iniciar Spring. La contraseña debe tener **al menos 12 caracteres**. Si ambas variables están vacías, no se crea esa cuenta. Con la tabla de usuarios vacía, el backend carga además las cuentas de prueba de `backend/src/main/resources/data/initial-data.json`, una por rol, solo para desarrollo.
 
 Para probar la subida de imágenes, copia `.env.example` como `.env` en la raíz del repositorio y rellena `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. Spring Boot importa ese archivo local al iniciar, tanto si el directorio de trabajo es la raíz como si es `backend/`; también puedes definir las variables directamente en la configuración de ejecución de IntelliJ. Sin esas credenciales el backend arranca, pero la carga de imágenes devuelve 503; las subidas PDF y la lectura de adjuntos locales siguen disponibles. No guardes el API secret en Git ni en el frontend.
 
@@ -106,7 +108,7 @@ Otros comandos disponibles en el frontend (definidos como scripts en `package.js
 | Perfil | Contenedores | Para qué |
 |---|---|---|
 | *(ninguno)* | `postgres` | Desarrollo normal: backend desde el IDE y frontend con Vite. |
-| `app` | `backend` y `proxy` | Monolito y frontend en contenedores, detrás del proxy: `http://localhost:8000`. |
+| `app` | `backend`, `redis` y `proxy` | Monolito y frontend en contenedores, detrás del proxy: `http://localhost:8000`. |
 | `audit` | `audit-db`, `rabbitmq` y `audit-service` | Microservicio de auditoría (F5) y broker. |
 | `context` | `context-db` y `context-service` | Microservicio de contexto externo (F4). |
 | `full` | Todos los anteriores | Arquitectura completa de la iteración 2. |
@@ -120,6 +122,8 @@ docker compose --profile full logs -f backend   # logs de un servicio
 docker compose --profile full down              # parar (conserva los datos)
 ```
 
+**Toda la aplicación con un solo comando:** añade `COMPOSE_PROFILES=app` a tu `.env` y `docker compose up -d --build` levantará la base de datos, el backend y el frontend en `http://localhost:8000`, sin escribir `--profile`. Para levantar solo PostgreSQL con esa línea activa, usa `docker compose up -d postgres`.
+
 Se pueden combinar perfiles (`--profile app --profile audit`). `--build` vuelve a construir las imágenes con tu código actual; sin él se usa la última imagen construida.
 
 **Puertos en tu equipo:**
@@ -132,7 +136,9 @@ Se pueden combinar perfiles (`--profile app --profile audit`). `--build` vuelve 
 | BD de contexto | `localhost:5434` | `urbanpulse_context`; usuarios `context_owner` y `context_app`. |
 | RabbitMQ | `localhost:5672`, consola en `http://localhost:15672` | Usuario `RABBIT_USER` (por defecto `urbanpulse`). |
 
-`backend`, `audit-service` y `context-service` no se publican en el equipo: se accede a ellos a través del proxy, y F4 solo lo llama el monolito. Las bases de datos y RabbitMQ solo escuchan en `127.0.0.1`, para poder arrancar un servicio desde el IDE contra ellas.
+`backend`, `audit-service`, `context-service` y `redis` no se publican en el equipo: se accede a los dos primeros a través del proxy, y a F4 y a Redis solo los llama el monolito. Las bases de datos y RabbitMQ solo escuchan en `127.0.0.1`, para poder arrancar un servicio desde el IDE contra ellas.
+
+**Caché del panel desde el IDE:** sin Redis, el backend calcula los indicadores en PostgreSQL y avisa en el log en cada consulta. Para probar la caché, arranca uno con `docker run --rm -p 127.0.0.1:6379:6379 redis:7-alpine`; para trabajar sin ella y sin avisos, pon `SPRING_CACHE_TYPE=none` en `.env`.
 
 **Reglas para los servicios:**
 
@@ -140,9 +146,29 @@ Se pueden combinar perfiles (`--profile app --profile audit`). `--build` vuelve 
 * **Imagen:** los tres servicios Spring Boot se construyen con el mismo `docker/spring-boot.Dockerfile`; solo necesitan un `pom.xml` en su carpeta (`backend/`, `audit-service/`, `context-service/`). El perfil `context` funciona en cuanto el código de su servicio esté en `main`.
 * **Health check:** cada servicio debe responder `{"status":"UP"}` en `/actuator/health` sin autenticación, como el monolito. Compose espera a que la base de datos y el broker estén sanos antes de arrancar el servicio que depende de ellos.
 * **Usuarios de base de datos:** `docker/postgres/init-service-roles.sh` crea en el primer arranque el propietario (`*_owner`, ejecuta las migraciones Flyway) y el usuario de la aplicación (`*_app`, sin permisos sobre tablas). Cada servicio concede los permisos de sus tablas en sus migraciones ([ADR-19](adr/ADR-19-base-datos-por-servicio-migraciones.md)).
-* **Sin dependencias duras del monolito:** el backend arranca aunque F4 o el broker no estén levantados (degradación controlada, [ADR-33](adr/ADR-33-degradacion-controlada-contexto-externo.md) y [ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). Si `audit-service` no está levantado, el proxy responde 502 en `/api/audit/**` y el resto sigue funcionando.
+* **Sin dependencias duras del monolito:** el backend arranca aunque Redis, F4 o el broker no estén levantados (degradación controlada, [ADR-33](adr/ADR-33-degradacion-controlada-contexto-externo.md), [ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md) y [ADR-38](adr/ADR-38-cache-indicadores-panel-redis.md)). Si `audit-service` no está levantado, el proxy responde 502 en `/api/audit/**` y el resto sigue funcionando.
 
 **Borrar los datos de un servicio:** `docker compose --profile audit down -v` puede borrar **todos** los volúmenes del proyecto, también el de tu PostgreSQL del monolito. Para borrar solo uno, usa `docker volume rm trabajogruponube_audit_db_data` (con los contenedores parados). El script de usuarios solo se ejecuta cuando el volumen está vacío.
+
+### 2.7. Eventos de auditoría en RabbitMQ
+
+El monolito guarda los eventos de auditoría en la tabla `outbox_events` y los publica en RabbitMQ en segundo plano ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md); formato en el [contrato de la API](api/acuerdo-api.md#eventos-de-auditoría-que-publica-el-monolito)). Sin RabbitMQ funciona igual: los eventos quedan pendientes y en el log aparece `Audit event not published` en cada reintento. Si no necesitas el broker, pon `OUTBOX_RELAY_ENABLED=false` (§5).
+
+**Ver los eventos en la consola:**
+
+1. Levanta el broker y la auditoría con `docker compose --profile audit up -d --build` y arranca el backend.
+2. Entra en `http://localhost:15672` con `RABBIT_USER` y `RABBIT_PASSWORD` (por defecto, `urbanpulse` los dos).
+3. `audit-service` vacía su cola `audit.incident-events` enseguida, así que crea una propia para recibir una copia: en **Queues and Streams**, **Add a new queue**, llámala `debug.incident-events`.
+4. Abre esa cola y, en **Bindings**, enlázala al exchange `urbanpulse.incident-events` con la **Routing key** `#`.
+5. Crea una incidencia o cambia su estado. En la misma cola, despliega **Get messages** y pulsa **Get Message(s)**.
+6. Al terminar, bórrala con **Delete Queue**. No la dejes sola: si la cola de la auditoría no existe, basta con la tuya para que el evento conste como publicado, y la auditoría no lo recibiría.
+
+**Ver los eventos pendientes**, con el motivo del último fallo (`NO_ROUTE` significa que ninguna cola los recibe: falta arrancar `audit-service`):
+
+```sql
+SELECT event_type, created_at, attempts, next_attempt_at, last_error
+FROM outbox_events WHERE published_at IS NULL ORDER BY created_at;
+```
 
 ---
 
@@ -215,6 +241,7 @@ El flujo (ramas efímeras desde `main`, Conventional Commits y Pull Request con 
 * Spring Boot importa el `.env` local como archivo de propiedades; las variables de entorno del sistema también se pueden usar y tienen prioridad.
 * El administrador inicial se define con `URBANPULSE_ADMIN_EMAIL` y `URBANPULSE_ADMIN_PASSWORD` (contraseña ≥ 12 caracteres); no se versionan y no hay cuentas predeterminadas.
 * **Claves de los tokens para los microservicios ([ADR-17](adr/ADR-17-autenticacion-entre-servicios.md)):** genera tu propia pareja con `sh scripts/generate-jwt-keys.sh >> .env` (necesita `openssl`, incluido en Git Bash). Añade `JWT_PRIVATE_KEY`, que solo lee el monolito, y `JWT_PUBLIC_KEY`, que leen la auditoría y el contexto externo. Sin ellas el monolito arranca igual, pero `POST /api/auth/tokens` responde `503`. No compartas ni subas la clave privada; si se filtra, genera otra pareja.
+* **Eventos de auditoría ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)):** `OUTBOX_RELAY_ENABLED` (por defecto `true`) activa el envío de los eventos a RabbitMQ; con `false` se guardan sin enviarse y se publican cuando vuelvas a activarlo. Se aplica al backend arrancado en tu equipo: `docker-compose.yml` no la pasa al contenedor. La conexión usa `RABBIT_HOST` (por defecto `localhost`), `RABBIT_PORT`, `RABBIT_USER` y `RABBIT_PASSWORD`.
 
 ---
 

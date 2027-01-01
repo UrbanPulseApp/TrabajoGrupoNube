@@ -3,7 +3,7 @@
 # Profiles (risk R-6: start only what you need):
 #   (none)          postgres                     -> `docker compose up -d`, as before: the monolith
 #                                                   runs from the IDE or with mvn spring-boot:run
-#   app             backend + proxy (SPA + API)  -> http://localhost:8000
+#   app             backend + redis + proxy      -> http://localhost:8000
 #   audit           audit-db + rabbitmq + audit-service (F5)
 #   context         context-db + context-service (F4)
 #   full            all of the above
@@ -11,6 +11,9 @@
 #
 #   docker compose --profile app up -d --build
 #   docker compose --profile full up -d --build
+#
+# With COMPOSE_PROFILES=app in the root .env, `docker compose up -d --build` starts the database,
+# the backend and the frontend without passing --profile.
 #
 # Configuration comes from the root .env (see .env.example); the defaults below are only for
 # local development. Containers talk to each other by Compose service name (backend, audit-db,
@@ -58,6 +61,10 @@ services:
       URBANPULSE_ADMIN_EMAIL: ${URBANPULSE_ADMIN_EMAIL:-}
       URBANPULSE_ADMIN_PASSWORD: ${URBANPULSE_ADMIN_PASSWORD:-}
       REPORT_GROUPING_RADIUS_METERS: ${REPORT_GROUPING_RADIUS_METERS:-50}
+      # Cache of the panel indicators (ADR-38). By service name, like the database.
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      DASHBOARD_CACHE_TTL: ${DASHBOARD_CACHE_TTL:-60s}
       # Private key that signs the access tokens for the microservices (ADR-17). If it is empty, the
       # monolith works, but POST /api/auth/tokens answers 503. Only the monolith receives it.
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
@@ -75,14 +82,30 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    # No depends_on on context-service or rabbitmq: the monolith must start and work without
-    # them (controlled degradation, ADR-33 and ADR-35; RA3).
+    # No depends_on on redis, context-service or rabbitmq: the monolith must start and work without
+    # them (controlled degradation, ADR-33, ADR-35 and ADR-38; RA3).
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 40s
+
+  # ---------------------------------------------------------------- cache (ADR-38)
+  redis:
+    image: redis:7-alpine
+    profiles: ["app", "full"]
+    restart: unless-stopped
+    # Only a cache: nothing is saved to disk, and when the memory is full the least used entries go.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    # Internal only: it has no password and only the monolith uses it.
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # ---------------------------------------------------------------- entry proxy (ADR-18)
   proxy:

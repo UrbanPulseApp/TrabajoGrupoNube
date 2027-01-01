@@ -17,6 +17,10 @@ public class IncidentResponse {
     private LocationResponse location;
     private int reportCount;
 
+    // Only in MERGED: the incident that absorbed this one (ADR-27).
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private UUID mergedIntoIncidentId;
+
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Double distanceMeters;
 
@@ -85,6 +89,14 @@ public class IncidentResponse {
 
     public void setReportCount(int reportCount) {
         this.reportCount = reportCount;
+    }
+
+    public UUID getMergedIntoIncidentId() {
+        return mergedIntoIncidentId;
+    }
+
+    public void setMergedIntoIncidentId(UUID mergedIntoIncidentId) {
+        this.mergedIntoIncidentId = mergedIntoIncidentId;
     }
 
     public Double getDistanceMeters() {

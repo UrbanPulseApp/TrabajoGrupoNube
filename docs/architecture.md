@@ -19,6 +19,7 @@ UrbanPulse evoluciona de un monolito modular a un **monolito más microservicios
 | **Capa de Persistencia** | Spring Data JPA / Hibernate | Mapeo objeto-relacional y consultas a la base de datos. |
 | **Migraciones** | Flyway | Esquema definido por migraciones SQL versionadas (`db/migration`); Hibernate solo lo valida ([ADR-19](adr/ADR-19-base-datos-por-servicio-migraciones.md)). |
 | **Base de Datos** | PostgreSQL 16 | Persistencia relacional de usuarios, incidencias, asignaciones, adjuntos, notificaciones y roles. |
+| **Caché** | Redis 7 | Guarda 60 s los indicadores del panel. Es prescindible: sin ella se calculan en PostgreSQL ([ADR-38](adr/ADR-38-cache-indicadores-panel-redis.md)). |
 | **Seguridad** | Spring Security | Autenticación, autorización por rol, contraseñas con BCrypt, sesiones `HttpOnly` y protección CSRF ([ADR-12](adr/ADR-12-autenticacion-multirol-bcrypt-rbac.md)); identificadores `UUID` opacos contra IDOR ([ADR-10](adr/ADR-10-estandarizacion-identificadores-uuid-idor.md)). |
 | **Documentación de la API** | springdoc-openapi (OpenAPI 3 / Swagger UI) | Genera y expone la especificación OpenAPI del contrato REST. |
 | **Evidencias** | Cloudinary (SDK de Java) y disco local | Imágenes nuevas en Cloudinary, con reserva de cupo y conciliación de cargas fallidas; PDF y adjuntos antiguos en disco ([ADR-15](adr/ADR-15-imagenes-incidencias-cloudinary.md) y [ADR-07](adr/ADR-07-almacenamiento-adjuntos-evidencias.md)). |
@@ -26,7 +27,8 @@ UrbanPulse evoluciona de un monolito modular a un **monolito más microservicios
 | **Observabilidad** | Spring Boot Actuator + Micrometer Prometheus | `health` público en todos los entornos; métricas para Prometheus y Grafana solo con el perfil local `k6` ([ADR-13](adr/ADR-13-observabilidad-local-actuator-prometheus.md)). |
 | **Microservicio de auditoría** | Java 11 + Spring Boot (`audit-service`) | Consume los eventos de dominio y ofrece su consulta a `AUDITOR` y `ADMIN` ([ADR-36](adr/ADR-36-base-datos-auditoria-solo-insercion.md) y [ADR-37](adr/ADR-37-rol-auditor-autorizacion-microservicio.md)). |
 | **Base de datos de auditoría** | PostgreSQL 16 (contenedor propio) | Registro inmutable `audit_events` y proyección `incident_status_history`. |
-| **Broker** | RabbitMQ 4 | Colas durables de la auditoría, con sus colas de mensajes fallidos ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). El monolito aún no publica en él ([#115](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/115)). |
+| **Broker** | RabbitMQ 4 | Colas durables de la auditoría, con sus colas de mensajes fallidos ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). Recibe del monolito los eventos `IncidentReported` e `IncidentStatusChanged`. |
+| **Tabla de salida** | PostgreSQL (`outbox_events`) + Spring AMQP | Guarda cada evento de auditoría en la misma transacción que el cambio y lo publica después en el broker, con confirmación y reintentos: si el broker cae, el evento espera ([ADR-35](adr/ADR-35-envio-eventos-sin-perdidas-outbox-broker.md)). |
 | **Proxy de entrada** | Nginx | Origen único del navegador: sirve la SPA y envía `/api/audit/**` a la auditoría y el resto de `/api/**` al monolito ([ADR-18](adr/ADR-18-proxy-entrada-servicios.md)). |
 
 ---
@@ -38,10 +40,12 @@ El backend sigue una separación clara por responsabilidades:
 - **`controller`** — exponen los endpoints REST y delegan en los servicios.
 - **`service`** — contienen la lógica de negocio y orquestan las operaciones.
 - **`repository`** — acceden a la base de datos mediante Spring Data JPA.
-- **`entity`** — entidades de persistencia del dominio (`Incident`, `Report`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
+- **`entity`** — entidades de persistencia del dominio (`Incident`, `Report`, `User`, `Assignment`, `Attachment`, `AttachmentUploadReservation`, `StatusChange`, `GroupingDismissal`, `Notification`, `UrbanAsset`, `UrbanContext`, `ExternalObservation`).
 - **`dto`** — objetos de transferencia que desacoplan la API de las entidades.
 - **`exception`** — manejo centralizado de errores mediante `@RestControllerAdvice` y el DTO `ApiError`.
+- **`cache`** — caché de los indicadores del panel en Redis: clave, caducidad e invalidación.
 - **`external`** — integraciones con fuentes externas mediante el patrón Adapter.
+- **`outbox`** — eventos de auditoría: los guarda en la tabla de salida, los publica en el broker, purga los antiguos y mide los pendientes.
 
 ---
 
@@ -68,7 +72,7 @@ Siguen una **degradación controlada**: si una fuente externa falla o no está d
 
 ## Arquitectura de la iteración 2
 
-El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, están implementados el almacenamiento de imágenes en Cloudinary, la emisión de tokens del monolito, los reportes ciudadanos con su alta (`POST /api/reports`), el proxy de entrada, el broker y el microservicio de auditoría (faltan los eventos que publica el monolito, [#115](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/115), y el dashboard, [#131](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/131)); el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
+El cliente aprobó el [documento de diseño](design-docs/documento-diseno.md) el 2026-12-01. De lo que sigue, están implementados el almacenamiento de imágenes en Cloudinary, la emisión de tokens del monolito, los reportes ciudadanos con su alta (`POST /api/reports`), el proxy de entrada, el broker y el microservicio de auditoría con los eventos `IncidentReported` e `IncidentStatusChanged` que publica el monolito (faltan los demás eventos del catálogo de [ADR-34](adr/ADR-34-catalogo-esquema-eventos-auditoria.md) y el dashboard, [#131](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/131)); el resto es el objetivo de la épica [#135](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/135).
 
 | Elemento | Responsabilidad | Datos propios | Decisiones |
 |-|-|-|-|

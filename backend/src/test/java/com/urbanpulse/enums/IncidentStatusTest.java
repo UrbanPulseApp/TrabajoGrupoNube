@@ -14,4 +14,17 @@ class IncidentStatusTest {
                 .containsExactlyInAnyOrder(IncidentStatus.REPORTED, IncidentStatus.VALIDATED,
                         IncidentStatus.ASSIGNED, IncidentStatus.IN_PROGRESS, IncidentStatus.REOPENED);
     }
+
+    @Test
+    void shouldOnlyReachMergedBeforeTheWorkStarts() {
+        assertThat(Arrays.stream(IncidentStatus.values())
+                .filter(status -> status.canTransitionTo(IncidentStatus.MERGED)))
+                .containsExactlyInAnyOrder(IncidentStatus.REPORTED, IncidentStatus.VALIDATED);
+    }
+
+    @Test
+    void shouldConsiderFinalTheStatusesWithoutAnyTransition() {
+        assertThat(Arrays.stream(IncidentStatus.values()).filter(IncidentStatus::isFinal))
+                .containsExactlyInAnyOrder(IncidentStatus.REJECTED, IncidentStatus.CLOSED, IncidentStatus.MERGED);
+    }
 }

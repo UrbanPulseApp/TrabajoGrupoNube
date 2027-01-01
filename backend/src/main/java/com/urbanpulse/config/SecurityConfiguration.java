@@ -126,8 +126,12 @@ public class SecurityConfiguration extends WebSecurityConfigurerAdapter {
                 .antMatchers(HttpMethod.POST, "/api/incidents/*/assignments").hasAnyRole("OPERATOR", "ADMIN")
                 .antMatchers(HttpMethod.GET, "/api/incidents/*/assignments").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .antMatchers(HttpMethod.PATCH, "/api/incidents/*/assignments/*").hasAnyRole("OPERATOR","TECHNICIAN", "ADMIN")
+                .antMatchers(HttpMethod.GET, "/api/incidents/*/reports").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
+                .antMatchers("/api/incidents/*/grouping-suggestions/**", "/api/incidents/*/merge",
+                        "/api/incidents/*/split").hasAnyRole("OPERATOR", "ADMIN")
                 .antMatchers("/api/technicians/**").hasAnyRole("OPERATOR", "ADMIN")
                 .antMatchers("/api/analytics/**").hasAnyRole("OPERATOR", "ADMIN", "ANALYST")
+                .antMatchers("/api/dashboard/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .antMatchers("/api/admin/**").hasRole("ADMIN")
                 .antMatchers(HttpMethod.POST, "/api/notifications").hasAnyRole(NOTIFICATION_WRITERS)
                 .antMatchers(HttpMethod.PATCH, "/api/notifications/*/read").hasAnyRole(NOTIFICATION_WRITERS)

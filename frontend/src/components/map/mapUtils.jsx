@@ -51,11 +51,12 @@ export function historicIcon(group, selected = false) {
   return icon;
 }
 
-export function clusterIcon(count) {
+/** Grupo de marcadores. `hint` completa el recuento para los lectores de pantalla. */
+export function clusterIcon(count, hint = "") {
   const size = count > 99 ? 54 : count > 19 ? 46 : 38;
   return L.divIcon({
     className: "up-cluster-wrap",
-    html: `<div class="up-cluster" style="width:${size}px;height:${size}px"><span>${count.toLocaleString("es-ES")}</span></div>`,
+    html: `<div class="up-cluster" style="width:${size}px;height:${size}px"><span>${count.toLocaleString("es-ES")}</span>${hint && `<span class="sr-only">${hint}</span>`}</div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   });

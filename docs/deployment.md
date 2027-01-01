@@ -1,8 +1,8 @@
 # Guía de empaquetado y ejecución - UrbanPulse
 
-`docker-compose.yml` levanta por defecto solo PostgreSQL. Con perfiles levanta también el monolito, el proxy de entrada, los microservicios de la iteración 2, sus bases de datos y el broker (ver [development.md §2.6](development.md#26-arquitectura-completa-con-docker-compose-iteración-2)).
+`docker-compose.yml` levanta por defecto solo PostgreSQL. Con perfiles levanta también el monolito, el proxy de entrada, los microservicios de la iteración 2, sus bases de datos, el broker y la caché (ver [development.md §2.6](development.md#26-arquitectura-completa-con-docker-compose-iteración-2)).
 
-La preparación del entorno local está documentada en [development.md](development.md).
+Para encender la aplicación entera con Docker basta con `docker compose --profile app up -d --build` y abrir `http://localhost:8000` (ver la [puesta en marcha](../README.md#puesta-en-marcha)). La preparación del entorno para programar está en [development.md](development.md).
 
 ## Empaquetado
 
@@ -42,6 +42,8 @@ La API usa sesiones HttpOnly y protección CSRF. En producción debe servirse de
 **No actives `URBANPULSE_DEMO_LOGIN_ENABLED` en un despliegue accesible desde fuera.** Habilita el acceso rápido por rol del login, que permite entrar con cualquier rol, también `ADMIN`, sin contraseña. Está desactivado por defecto; si se activa, el backend lo avisa en el log al arrancar.
 
 Los PDF y adjuntos locales anteriores a ADR-15 se guardan en `uploads/attachments` relativo al directorio desde el que se inicia el backend. Configura `ATTACHMENTS_DIRECTORY` con una ruta persistente, móntala con permisos de escritura y respalda esos archivos junto con PostgreSQL. Las imágenes nuevas se suben a Cloudinary; configura `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET` como secretos del backend. Nunca los incluyas en Git ni en el frontend. La política de acceso, retención y datos personales de imágenes sigue pendiente de validación; no habilites el servicio en un despliegue público hasta acordarla. La base de datos y el almacén local se respaldan por separado.
+
+Redis guarda los indicadores del panel ([ADR-38](adr/ADR-38-cache-indicadores-panel-redis.md)) y se configura con `REDIS_HOST`, `REDIS_PORT` y `DASHBOARD_CACHE_TTL`. No tiene contraseña: no lo publiques fuera de la red interna. No hace falta respaldarlo.
 
 Las operaciones de cambio de estado y asignación están protegidas por rol.
 
