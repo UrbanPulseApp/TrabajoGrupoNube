@@ -91,8 +91,5 @@ jobs:
     - name: Validar docker-compose.yml con todos los perfiles
       run: docker compose --profile full --profile observability config -q
 
-    - name: Construir las imágenes del monolito y del proxy
-      run: docker compose --profile app build
-
-    - name: Construir la imagen del microservicio de auditoría
-      run: docker compose --profile audit build audit-service
+    - name: Construir las imágenes del monolito, del proxy y de los microservicios
+      run: docker compose --profile full build
