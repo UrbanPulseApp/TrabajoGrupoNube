@@ -70,7 +70,7 @@
   - **RF21:** Identificación por barrio y distrito (filtro y reparto por distrito).
 
 - **Artefactos relacionados (Related artifacts):** 
-  Previstos para la implementación; ninguno está implementado todavía:
+  Previstos para la implementación (las notas del final indican lo que ya está hecho):
   - Página `DashboardPage` (`/panel`) y entrada de menú para `IS_STAFF` en `frontend/src/context/AuthContext.jsx`.
   - Servicio del panel en `frontend/src/services/`.
   - `GET /api/dashboard/summary` y `DashboardSummaryResponse` en el monolito.
@@ -89,3 +89,5 @@
   Cuestiones abiertas de la sección 6.2 que afectan a este ADR:
   - Si basta con actualizar el panel al cambiar filtros o mover el mapa, o se necesita refresco periódico. La decisión no incluye actualizaciones en tiempo real.
   - Qué indicadores considera imprescindibles el cliente para operadores y para técnicos.
+
+- **Nota de implementación (Issue #120):** los filtros comunes son `IncidentFilterRequest`, `IncidentFilterResolver` e `IncidentSpecifications`, y ya los usan `GET /api/incidents` y `GET /api/incidents/map`. «Sin distrito» se pide con `district=NONE`.

@@ -1,9 +1,11 @@
 package com.urbanpulse.service;
 
 import com.urbanpulse.dto.CreateIncidentRequest;
+import com.urbanpulse.dto.IncidentFilterRequest;
 import com.urbanpulse.dto.IncidentResponse;
 import com.urbanpulse.dto.LocationResponse;
 import com.urbanpulse.dto.MapIncidentResponse;
+import com.urbanpulse.dto.MapIncidentsResponse;
 import com.urbanpulse.dto.StatusChangeResponse;
 import com.urbanpulse.dto.UpdateIncidentStatusRequest;
 import com.urbanpulse.dto.UrbanAssetResponse;
@@ -27,7 +29,6 @@ import com.urbanpulse.repository.StatusChangeRepository;
 import com.urbanpulse.repository.UrbanAssetRepository;
 import com.urbanpulse.repository.UrbanContextRepository;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -61,6 +62,7 @@ public class IncidentService {
     private final CurrentUserProvider currentUserProvider;
     private final AssignmentService assignmentService;
     private final AuditEventPublisher auditEventPublisher;
+    private final IncidentFilterResolver filterResolver;
 
     public IncidentService(IncidentRepository incidentRepository,
                            ReportGroupingCriterion groupingCriterion,
@@ -71,7 +73,8 @@ public class IncidentService {
                            UrbanAssetRepository urbanAssetRepository,
                            CurrentUserProvider currentUserProvider,
                            AssignmentService assignmentService,
-                           AuditEventPublisher auditEventPublisher) {
+                           AuditEventPublisher auditEventPublisher,
+                           IncidentFilterResolver filterResolver) {
         this.incidentRepository = incidentRepository;
         this.groupingCriterion = groupingCriterion;
         this.statusChangeRepository = statusChangeRepository;
@@ -82,6 +85,7 @@ public class IncidentService {
         this.currentUserProvider = currentUserProvider;
         this.assignmentService = assignmentService;
         this.auditEventPublisher = auditEventPublisher;
+        this.filterResolver = filterResolver;
     }
 
     @Transactional
@@ -151,52 +155,22 @@ public class IncidentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<IncidentResponse> search(IncidentStatus status, String category, String query,
-                                         LocalDateTime from, LocalDateTime to,
-                                         int page, int size, String sortParameter) {
-        if (from != null && to != null && from.isAfter(to)) {
-            throw new IllegalArgumentException("La fecha inicial no puede ser posterior a la fecha final");
-        }
-
-        Sort sort = parseSort(sortParameter);
-        Pageable pageable = PageParameters.of(page, size, sort);
-        Specification<Incident> specification = Specification.where(null);
-        if (status != null) {
-            specification = specification.and((root, criteria, builder) -> builder.equal(root.get("status"), status));
-        } else {
-            // The merged ones only appear when asked for: the incident that absorbed them is listed (ADR-27).
-            specification = specification.and((root, criteria, builder) ->
-                    builder.notEqual(root.get("status"), IncidentStatus.MERGED));
-        }
-        if (StringUtils.hasText(category)) {
-            String normalizedCategory = category.trim().toLowerCase();
-            specification = specification.and((root, criteria, builder) ->
-                    builder.equal(builder.lower(root.get("category")), normalizedCategory));
-        }
-        if (StringUtils.hasText(query)) {
-            String term = "%" + query.trim().toLowerCase() + "%";
-            specification = specification.and((root, criteria, builder) -> builder.or(
-                    builder.like(builder.lower(root.get("title")), term),
-                    builder.like(builder.lower(root.get("description")), term)));
-        }
-        if (from != null) {
-            specification = specification.and((root, criteria, builder) ->
-                    builder.greaterThanOrEqualTo(root.get("createdAt"), from));
-        }
-        if (to != null) {
-            specification = specification.and((root, criteria, builder) ->
-                    builder.lessThanOrEqualTo(root.get("createdAt"), to));
-        }
-        return incidentRepository.findAll(specification, pageable).map(this::mapToResponse);
+    public Page<IncidentResponse> search(IncidentFilterRequest filters, int page, int size, String sortParameter) {
+        Pageable pageable = PageParameters.of(page, size, parseSort(sortParameter));
+        return incidentRepository.findAll(IncidentSpecifications.matching(filterResolver.resolve(filters)), pageable)
+                .map(this::mapToResponse);
     }
 
     @Transactional(readOnly = true)
-    public List<MapIncidentResponse> findForMap(double minLatitude, double maxLatitude,
-                                                double minLongitude, double maxLongitude,
-                                                int limit) {
-        return incidentRepository.findForMap(
-                minLatitude, maxLatitude, minLongitude, maxLongitude,
-                PageRequest.of(0, limit));
+    public MapIncidentsResponse findForMap(double minLatitude, double maxLatitude,
+                                           double minLongitude, double maxLongitude,
+                                           IncidentFilterRequest filters, int limit) {
+        Specification<Incident> specification = IncidentSpecifications.matching(filterResolver.resolve(filters))
+                .and(IncidentSpecifications.within(minLatitude, maxLatitude, minLongitude, maxLongitude));
+        List<MapIncidentResponse> items = incidentRepository.findNewestForMap(specification, limit);
+        // The second query is only needed when the limit may have left incidents out.
+        long total = items.size() < limit ? items.size() : incidentRepository.count(specification);
+        return new MapIncidentsResponse(items, total);
     }
 
     @Transactional

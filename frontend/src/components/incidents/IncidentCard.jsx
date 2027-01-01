@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, MapPin } from "lucide-react";
-import { relativeTime, formatDateTime } from "../../lib/incidentMeta.js";
+import { categoryLabel, formatDateTime, relativeTime, reportCountLabel } from "../../lib/incidentMeta.js";
 import StatusPill from "../ui/StatusPill.jsx";
 import CategoryBadge from "../ui/CategoryBadge.jsx";
 import { CategoryIcon } from "../ui/icons.jsx";
@@ -23,7 +23,9 @@ export default function IncidentCard({ incident, selected = false, onLocate, onH
             <time dateTime={incident.createdAt} title={formatDateTime(incident.createdAt)} className="inc-card-time">{relativeTime(incident.createdAt)}</time>
           </span>
           <h3 className="inc-card-title clamp-2">{incident.title}</h3>
-          <span className="inc-card-desc clamp-2">{incident.description}</span>
+          <span className="inc-card-desc clamp-2">
+            {incident.description || [categoryLabel(incident.category), incident.reportCount > 1 && reportCountLabel(incident.reportCount)].filter(Boolean).join(" · ")}
+          </span>
           <span className="inc-card-foot"><CategoryBadge category={incident.category} /></span>
         </span>
         <ChevronRight className="inc-card-chevron" size={18} aria-hidden="true" />

@@ -5,11 +5,11 @@ import com.urbanpulse.enums.IncidentStatus;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+/** Minimum data to paint an incident on the map (ADR-24). The description is read from its detail. */
 public class MapIncidentResponse {
 
     private UUID id;
     private String title;
-    private String description;
     private String category;
     private IncidentStatus status;
     private LocalDateTime createdAt;
@@ -17,12 +17,11 @@ public class MapIncidentResponse {
     private Double longitude;
     private int reportCount;
 
-    public MapIncidentResponse(UUID id, String title, String description, String category,
+    public MapIncidentResponse(UUID id, String title, String category,
                                IncidentStatus status, LocalDateTime createdAt,
                                Double latitude, Double longitude, int reportCount) {
         this.id = id;
         this.title = title;
-        this.description = description;
         this.category = category;
         this.status = status;
         this.createdAt = createdAt;
@@ -33,7 +32,6 @@ public class MapIncidentResponse {
 
     public UUID getId() { return id; }
     public String getTitle() { return title; }
-    public String getDescription() { return description; }
     public String getCategory() { return category; }
     public IncidentStatus getStatus() { return status; }
     public LocalDateTime getCreatedAt() { return createdAt; }

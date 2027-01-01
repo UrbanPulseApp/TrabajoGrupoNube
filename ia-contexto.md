@@ -117,7 +117,7 @@
             │   ├── map/             # Superficie Leaflet, capas de incidencias, capa histórica y selector de coordenadas
             │   └── ui/              # Componentes base reutilizables (badges, pills, estados, iconos)
             ├── context/             # AuthContext, ThemeContext, ToastContext
-            ├── lib/                 # Metadatos de categorías/estados y utilidades de UI
+            ├── lib/                 # Metadatos de categorías/estados, hooks de carga (mapa por área visible) y utilidades de UI
             ├── pages/               # Vistas principales (Exploración, Reporte, Detalle, Histórico, Analítica, Login)
             ├── services/            # Cliente HTTP centralizado (ApiClient.js) y servicios de dominio
             └── styles/              # Tokens de diseño y temas (theme.css, ui.css)
@@ -160,6 +160,8 @@
   * **Cálculo Espacial:** Las consultas de proximidad (vinculación de `UrbanAsset` cercanos y detección preventiva de duplicados en `/api/incidents/duplicates`) aplican prefiltrado por *bounding box* seguido de cálculo métrico mediante la fórmula de **Haversine**.
   * **Paginación (ADR-20, `com.urbanpulse.pagination.PageParameters`):** los listados que crecen sin límite (`GET /api/incidents`, asignaciones de una incidencia, notificaciones de un usuario y técnicos activos) devuelven el `Page` de Spring con `page` desde 0 y `size` 1-100 (por defecto 20), con `id` como último criterio de orden. Todo listado nuevo debe construir su `Pageable` con `PageParameters.of`. Las capas de mapa (`/api/incidents/map`, `/api/opendata/incidents`) no se paginan: se limitan con `limit` (máximo 5.000) e informan del recorte.
   * **Eventos de auditoría (ADR-34 y ADR-35, `com.urbanpulse.outbox`):** todo cambio de estado de una incidencia guarda su `StatusChange` y su evento en `outbox_events` en la misma transacción, con `AuditEventPublisher.record`. Nunca se llama al broker desde un servicio: lo hace después `OutboxRelay`, así que la caída de RabbitMQ no afecta al flujo de incidencias. Los eventos no llevan nombres, correos ni contraseñas, y su formato es un contrato con `audit-service` (`acuerdo-api.md`).
+  * **Filtros comunes (ADR-23, `IncidentFilterRequest`):** la lista (`GET /api/incidents`) y el mapa (`GET /api/incidents/map`) reciben los mismos filtros. `IncidentFilterResolver` los valida y normaliza, y `IncidentSpecifications.matching` es el **único** sitio donde se traducen a consulta: un filtro nuevo o un estado oculto por defecto se añade ahí. `assignedToMe` usa siempre el usuario de la sesión.
+  * **Mapa por área visible (ADR-24):** `GET /api/incidents/map` responde `items`, `totalInBounds` y `truncated`, sin `description`. En el frontend se pide con `useMapIncidents`, y si `truncated` es `true` hay que avisar del recorte.
   * **Datos Abiertos Históricos:** Ingesta local desde `backend/src/main/resources/data/gecor/` (coordenadas WGS84 EPSG:4326 con `LONGITUD` y `LATITUD`) para visualización y análisis histórico sin depender de disponibilidad de red externa.
 
 ### C. Seguridad, RBAC y Manejo Global de Errores

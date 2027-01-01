@@ -89,6 +89,7 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Operación | Permiso |
 |---|---|
 | Listar/consultar incidencias, mapa, contexto urbano, duplicados, historial y descargar evidencias | Público |
+| Filtrar la lista y el mapa por «asignadas a mí» (`assignedToMe`) | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Enviar reportes, registrar incidencias y subir evidencias | `CITIZEN`, `OPERATOR`, `ADMIN` |
 | Cambiar estado de una incidencia | `OPERATOR`, `ADMIN` |
 | Ver y descartar sugerencias de agrupación, fusionar y separar incidencias | `OPERATOR`, `ADMIN` |
@@ -112,8 +113,8 @@ Las respuestas públicas no incluyen correos, contraseñas ni el identificador d
 | Método y ruta | Función |
 |---|---|
 | `POST /api/incidents` | **Obsoleto:** usa `POST /api/reports`. Registra una incidencia en `REPORTED` con su reporte original, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
-| `GET /api/incidents` | Lista paginada (§13.2) con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. Sin `status` no incluye las fusionadas (`MERGED`). |
-| `GET /api/incidents/map` | Devuelve las incidencias situadas dentro de un área para pintarlas en el mapa, sin las fusionadas. |
+| `GET /api/incidents` | Lista paginada (§13.2) con los filtros comunes, `page`, `size` (1-100) y `sort`. |
+| `GET /api/incidents/map` | Incidencias del área visible del mapa con los filtros comunes. |
 | `GET /api/incidents/duplicates` | Incidencias activas (`REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` y `REOPENED`) cerca de un punto, de la más cercana a la más lejana. `latitude` y `longitude` son obligatorios; `category` y `radiusMeters`, opcionales. |
 | `GET /api/incidents/{id}` | Consulta el detalle de la incidencia. Si está fusionada, incluye `mergedIntoIncidentId`. |
 | `GET /api/incidents/{id}/context` | Consulta el contexto urbano enriquecido (barrio, distrito, clima, tráfico, observaciones y activos físicos cercanos). |
@@ -121,7 +122,51 @@ Las respuestas públicas no incluyen correos, contraseñas ni el identificador d
 | `GET /api/incidents/{id}/status-changes` | Devuelve el historial cronológico; el de una incidencia fusionada se conserva. El monolito guarda el actor (`actorId`) de cada cambio, pero la respuesta pública no lo incluye. |
 
 Ejemplo de listado: `GET /api/incidents?status=REPORTED&q=farola&page=0&size=10&sort=-createdAt`.
-Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&limit=1000`. Los cuatro límites geográficos son obligatorios y `limit` es opcional (1-5000, por defecto 5000); los valores no válidos devuelven `400`. La respuesta es una lista sin paginar, de la más reciente a la más antigua, con `id`, `title`, `description`, `category`, `status`, `createdAt`, `latitude`, `longitude` y `reportCount`. Si hay más incidencias que `limit`, se devuelven las más recientes sin avisar del recorte; [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) cambia esta respuesta en la iteración 2 ([#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)).
+
+#### Filtros comunes
+
+Los comparten `GET /api/incidents` y `GET /api/incidents/map`, así que la lista y el mapa seleccionan las mismas incidencias ([ADR-23](../adr/ADR-23-alcance-dashboard-vista-por-rol.md), [#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)). Todos son opcionales, se combinan con «y» y un parámetro vacío no filtra.
+
+| Parámetro | Descripción |
+|---|---|
+| `status` | Uno o varios estados: `status=REPORTED,VALIDATED` o el parámetro repetido. Sin él se devuelven todos los estados menos `MERGED`: las fusionadas solo aparecen si se piden, porque ya cuentan en la incidencia que las absorbió ([ADR-27](../adr/ADR-27-fusion-separacion-incidencias.md)). |
+| `category` | Una o varias categorías, sin distinguir mayúsculas. |
+| `district` | Nombre exacto del distrito, sin distinguir mayúsculas. `NONE` selecciona las incidencias sin distrito conocido. |
+| `q` | Texto que debe aparecer en el título o en la descripción. |
+| `from`, `to` | Rango de la fecha de alta (`createdAt`), con los dos extremos incluidos y sin zona horaria: `2026-12-01T00:00:00`. |
+| `assignedToMe` | Con `true`, solo las incidencias con una asignación activa a nombre del usuario de la sesión. El servidor nunca acepta el identificador de otra persona. Sin sesión → `401`; si no es `OPERATOR`, `TECHNICIAN` o `ADMIN` → `403`. |
+| `minReports` | Número mínimo de personas que han avisado (`reportCount`), desde 1. `minReports=2` da las incidencias con varios reportes. |
+
+Un valor no válido, o `from` posterior a `to`, devuelve `400`.
+
+#### Mapa por área visible
+
+`GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&status=REPORTED,VALIDATED`
+
+Los cuatro límites geográficos son obligatorios. Acepta los filtros comunes y `limit` (1-5000, por defecto 5000); los valores no válidos devuelven `400`. No se pagina ([ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md)).
+
+```json
+{
+  "items": [
+    {
+      "id": "b3f1c2a4-1e2d-4c5b-8a9f-0d1e2f3a4b5c",
+      "title": "Semáforo averiado",
+      "category": "TRAFFIC_LIGHT",
+      "status": "VALIDATED",
+      "createdAt": "2026-12-23T10:30:00",
+      "latitude": 36.7185,
+      "longitude": -4.4202,
+      "reportCount": 3
+    }
+  ],
+  "totalInBounds": 1,
+  "truncated": false
+}
+```
+
+* `totalInBounds` es el total de incidencias del área que cumplen los filtros. Si supera `limit`, `items` trae las más recientes y `truncated` es `true`: quien lo pinte debe avisar del recorte.
+* `items` no incluye `description`; se obtiene con `GET /api/incidents/{id}` al abrir la ficha.
+
 Ejemplo de duplicados: `GET /api/incidents/duplicates?latitude=36.7185&longitude=-4.4205&category=STREET`. Sin `radiusMeters` se usa el radio de agrupación configurado en el servidor (`REPORT_GROUPING_RADIUS_METERS`, 50 m por defecto), el mismo que aplica `POST /api/reports`. El cálculo (prefiltrado por *bounding box* y distancia Haversine) se justifica en [ADR-11](../adr/ADR-11-deteccion-preventiva-incidencias-duplicadas.md).
 
 El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason` es obligatorio para `REJECTED`. Transiciones admitidas: `REPORTED → VALIDATED/REJECTED/MERGED`, `VALIDATED → ASSIGNED/REJECTED/MERGED`, `ASSIGNED → IN_PROGRESS/VALIDATED`, `IN_PROGRESS → RESOLVED`, `RESOLVED → CLOSED/REOPENED` y `REOPENED → ASSIGNED/IN_PROGRESS`.

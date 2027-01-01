@@ -269,8 +269,8 @@ class IncidentGroupingControllerTest {
         mockMvc.perform(get("/api/incidents/map")
                         .param("minLatitude", "36.5").param("maxLatitude", "36.6")
                         .param("minLongitude", "-4.4").param("maxLongitude", "-4.3"))
-                .andExpect(jsonPath("$[*].id", hasItem(principalId.toString())))
-                .andExpect(jsonPath("$[*].id", not(hasItem(duplicateId.toString()))));
+                .andExpect(jsonPath("$.items[*].id", hasItem(principalId.toString())))
+                .andExpect(jsonPath("$.items[*].id", not(hasItem(duplicateId.toString()))));
         String summaryAfter = getAnalyticsSummary();
         assertThat(JsonPath.<Integer>read(summaryAfter, "$.totalIncidents"))
                 .isEqualTo(JsonPath.<Integer>read(summaryBefore, "$.totalIncidents") - 1);

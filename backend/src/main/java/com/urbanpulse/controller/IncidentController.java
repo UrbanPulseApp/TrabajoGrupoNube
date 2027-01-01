@@ -1,20 +1,20 @@
 package com.urbanpulse.controller;
 
 import com.urbanpulse.dto.CreateIncidentRequest;
+import com.urbanpulse.dto.IncidentFilterRequest;
 import com.urbanpulse.dto.IncidentResponse;
-import com.urbanpulse.dto.MapIncidentResponse;
+import com.urbanpulse.dto.MapIncidentsResponse;
 import com.urbanpulse.dto.StatusChangeResponse;
 import com.urbanpulse.dto.UpdateIncidentStatusRequest;
 import com.urbanpulse.dto.UrbanContextResponse;
-import com.urbanpulse.enums.IncidentStatus;
 import com.urbanpulse.service.IncidentService;
 import javax.validation.Valid;
+import org.springdoc.api.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,24 +46,21 @@ public class IncidentController {
 
     @GetMapping
     public ResponseEntity<Page<IncidentResponse>> searchIncidents(
-            @RequestParam(required = false) IncidentStatus status,
-            @RequestParam(required = false) String category,
-            @RequestParam(required = false, name = "q") String query,
-            @RequestParam(required = false) LocalDateTime from,
-            @RequestParam(required = false) LocalDateTime to,
+            @ParameterObject @ModelAttribute IncidentFilterRequest filters,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "-createdAt") String sort) {
         // page and size are validated by PageParameters (ADR-20).
-        return ResponseEntity.ok(incidentService.search(status, category, query, from, to, page, size, sort));
+        return ResponseEntity.ok(incidentService.search(filters, page, size, sort));
     }
 
     @GetMapping("/map")
-    public ResponseEntity<List<MapIncidentResponse>> mapIncidents(
+    public ResponseEntity<MapIncidentsResponse> mapIncidents(
             @RequestParam double minLatitude,
             @RequestParam double maxLatitude,
             @RequestParam double minLongitude,
             @RequestParam double maxLongitude,
+            @ParameterObject @ModelAttribute IncidentFilterRequest filters,
             @RequestParam(defaultValue = "5000") int limit) {
         if (minLatitude < -90 || maxLatitude > 90 || minLatitude > maxLatitude
                 || minLongitude < -180 || maxLongitude > 180 || minLongitude > maxLongitude) {
@@ -73,7 +70,7 @@ public class IncidentController {
             throw new IllegalArgumentException("limit debe estar entre 1 y 5000");
         }
         return ResponseEntity.ok(incidentService.findForMap(
-                minLatitude, maxLatitude, minLongitude, maxLongitude, limit));
+                minLatitude, maxLatitude, minLongitude, maxLongitude, filters, limit));
     }
 
     @GetMapping("/duplicates")
