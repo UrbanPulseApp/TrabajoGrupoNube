@@ -11,7 +11,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * The title names the incident, so it is only required when the report creates one. The error is
+ * The title names the incident, so it is only required when the request creates one. The error is
  * reported on the {@code title} field, like any other field error.
  */
 @Documented
@@ -26,10 +26,10 @@ public @interface TitleRequiredForNewIncident {
 
     Class<? extends Payload>[] payload() default {};
 
-    class Validator implements ConstraintValidator<TitleRequiredForNewIncident, CreateReportRequest> {
+    class Validator implements ConstraintValidator<TitleRequiredForNewIncident, NewIncidentTitle> {
 
         @Override
-        public boolean isValid(CreateReportRequest request, ConstraintValidatorContext context) {
+        public boolean isValid(NewIncidentTitle request, ConstraintValidatorContext context) {
             boolean valid = request.getTargetIncidentId() != null
                     || (request.getTitle() != null && !request.getTitle().trim().isEmpty());
             if (!valid) {

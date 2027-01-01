@@ -6,9 +6,14 @@ import com.urbanpulse.dto.LocationResponse;
 import com.urbanpulse.dto.ReportResponse;
 import com.urbanpulse.entity.Incident;
 import com.urbanpulse.entity.Report;
+import com.urbanpulse.enums.IncidentStatus;
 import com.urbanpulse.exception.ReportTargetNotEligibleException;
 import com.urbanpulse.exception.ResourceNotFoundException;
+import com.urbanpulse.pagination.PageParameters;
 import com.urbanpulse.repository.IncidentRepository;
+import com.urbanpulse.repository.ReportRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,15 +29,18 @@ public class ReportService {
 
     private final IncidentService incidentService;
     private final IncidentRepository incidentRepository;
+    private final ReportRepository reportRepository;
     private final ReportGroupingCriterion groupingCriterion;
     private final CurrentUserProvider currentUserProvider;
 
     public ReportService(IncidentService incidentService,
                          IncidentRepository incidentRepository,
+                         ReportRepository reportRepository,
                          ReportGroupingCriterion groupingCriterion,
                          CurrentUserProvider currentUserProvider) {
         this.incidentService = incidentService;
         this.incidentRepository = incidentRepository;
+        this.reportRepository = reportRepository;
         this.groupingCriterion = groupingCriterion;
         this.currentUserProvider = currentUserProvider;
     }
@@ -59,11 +67,17 @@ public class ReportService {
         UUID targetId = request.getTargetIncidentId();
         // Row lock: simultaneous reports of the same incident wait for each other, so none is lost
         // and the citizen never has to retry.
-        Incident incident = incidentRepository.findByIdForUpdate(targetId)
-                .orElseThrow(() -> new ResourceNotFoundException("Incidencia no encontrada: " + targetId));
+        Incident chosen = lockIncident(targetId);
+        Incident incident = chosen;
+        // Merged after the form showed it: the report goes to the incident that absorbed it (ADR-27).
+        while (incident.getStatus() == IncidentStatus.MERGED) {
+            incident = lockIncident(incident.getMergedIntoIncidentId());
+        }
 
-        // The candidate may have been resolved or corrected since the form showed it.
-        if (!groupingCriterion.isCandidate(incident, request.getCategory(),
+        // The candidate may have been resolved or corrected since the form showed it. The location and
+        // category are compared with the one that the citizen chose: the operator already decided that
+        // the incident that absorbed it is the same problem.
+        if (!incident.getStatus().isActive() || !groupingCriterion.matches(chosen, request.getCategory(),
                 request.getLatitude(), request.getLongitude())) {
             throw new ReportTargetNotEligibleException(
                     "La incidencia elegida ya no admite tu aviso: debe seguir abierta, ser de la misma categoría "
@@ -77,6 +91,21 @@ public class ReportService {
         // save() would merge the incident and replace the report with an empty copy.
         incidentRepository.flush();
         return report;
+    }
+
+    private Incident lockIncident(UUID id) {
+        return incidentRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Incidencia no encontrada: " + id));
+    }
+
+    // Oldest first: the original report opens the list.
+    @Transactional(readOnly = true)
+    public Page<ReportResponse> getByIncident(UUID incidentId, int page, int size) {
+        if (!incidentRepository.existsById(incidentId)) {
+            throw new ResourceNotFoundException("Incidencia no encontrada: " + incidentId);
+        }
+        return reportRepository.findByIncident_Id(incidentId,
+                PageParameters.of(page, size, Sort.by(Sort.Direction.ASC, "createdAt"))).map(this::mapToResponse);
     }
 
     private ReportResponse mapToResponse(Report report) {

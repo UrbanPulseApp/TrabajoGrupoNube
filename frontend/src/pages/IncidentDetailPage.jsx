@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Clock, Copy, FileSearch, Map as MapIcon, Navigation, Share2, TriangleAlert, Users } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Clock, Copy, FileSearch, Map as MapIcon, Merge, Navigation, Share2, TriangleAlert, Users } from "lucide-react";
 import {
   findDuplicateIncidents, getIncident, getIncidentAttachments, getIncidentContext, getIncidentStatusChanges,
 } from "../services/IncidentService.js";
@@ -17,6 +17,7 @@ import Gallery from "../components/incidents/Gallery.jsx";
 import UrbanContextPanel from "../components/incidents/UrbanContextPanel.jsx";
 import MiniMap from "../components/incidents/MiniMap.jsx";
 import IncidentOperations from "../components/incidents/IncidentOperations.jsx";
+import IncidentGrouping from "../components/incidents/IncidentGrouping.jsx";
 import "../components/incidents/incidents.css";
 import "./IncidentDetailPage.css";
 
@@ -37,6 +38,8 @@ function DetailSkeleton() {
 export default function IncidentDetailPage() {
   const { id } = useParams();
   const { user, isStaff } = useAuth();
+  const navigate = useNavigate();
+  const { state: arrival } = useLocation();
   const toast = useToast();
   const [incident, setIncident] = useState(null);
   const [error, setError] = useState(null);
@@ -52,6 +55,11 @@ export default function IncidentDetailPage() {
     try {
       const data = await getIncident(id, signal);
       if (signal?.aborted) return;
+      // Old links to a merged incident lead to the one that absorbed it (ADR-27).
+      if (data.mergedIntoIncidentId) {
+        navigate(`/incidencias/${data.mergedIntoIncidentId}`, { replace: true, state: { mergedFrom: data.title } });
+        return;
+      }
       setIncident(data);
       setError(null);
       const [history, files, urban, near] = await Promise.allSettled([
@@ -64,12 +72,12 @@ export default function IncidentDetailPage() {
       setChanges(history.status === "fulfilled" ? history.value : []);
       setAttachments(files.status === "fulfilled" ? files.value : []);
       setContext(urban.status === "fulfilled" ? urban.value : null);
-      setNearby(near.status === "fulfilled" ? near.value.filter((item) => item.id !== id).slice(0, 5) : []);
+      setNearby(near.status === "fulfilled" ? near.value.filter((item) => item.id !== id) : []);
       setExtrasLoading(false);
     } catch (loadError) {
       if (loadError.name !== "AbortError") setError(loadError);
     }
-  }, [id]);
+  }, [id, navigate]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,6 +103,7 @@ export default function IncidentDetailPage() {
   if (!incident) return <DetailSkeleton />;
 
   const { latitude, longitude } = incident.location;
+  const canGroup = user?.role === "OPERATOR" || user?.role === "ADMIN";
   const url = window.location.href;
   const lastReason = [...changes].reverse().find((change) => change.newStatus === incident.status)?.reason;
 
@@ -118,6 +127,13 @@ export default function IncidentDetailPage() {
   return (
     <article className="page detail">
       <Link className="back-link" to={`/?i=${incident.id}`}><ArrowLeft size={17} aria-hidden="true" /> Volver al mapa</Link>
+
+      {arrival?.mergedFrom && (
+        <div className="alert is-ok merged-notice" role="status">
+          <Merge aria-hidden="true" />
+          <p>«{arrival.mergedFrom}» se ha unido a esta incidencia porque describe el mismo problema.</p>
+        </div>
+      )}
 
       <header className="detail-head">
         <div className="row">
@@ -177,12 +193,13 @@ export default function IncidentDetailPage() {
           </section>
 
           {isStaff && <IncidentOperations incident={incident} role={user.role} onChanged={() => load()} />}
+          {canGroup && <IncidentGrouping key={`grouping-${incident.id}`} incident={incident} nearby={nearby} onChanged={() => load()} />}
 
           {nearby.length > 0 && (
             <section className="panel">
               <h2 className="panel-title">Otros avisos cerca</h2>
               <ul className="nearby-list">
-                {nearby.map((item) => (
+                {nearby.slice(0, 5).map((item) => (
                   <li key={item.id}>
                     <Link to={`/incidencias/${item.id}`}>
                       <span className="nearby-title">{item.title}</span>
