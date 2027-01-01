@@ -1,6 +1,7 @@
 package com.urbanpulse.repository;
 
 import com.urbanpulse.entity.Incident;
+import com.urbanpulse.enums.IncidentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -20,11 +21,15 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
     @Query("SELECT i FROM Incident i WHERE i.id = :id")
     Optional<Incident> findByIdForUpdate(@Param("id") UUID id);
 
-    long countByCreatedAtAfter(LocalDateTime dateTime);
+    // The totals leave out the MERGED incidents: their reports already count in the one that absorbed them (ADR-27).
+    long countByStatusNot(IncidentStatus status);
 
-    @Query("SELECT i.status, COUNT(i) FROM Incident i GROUP BY i.status")
+    long countByCreatedAtAfterAndStatusNot(LocalDateTime dateTime, IncidentStatus status);
+
+    @Query("SELECT i.status, COUNT(i) FROM Incident i WHERE i.status <> com.urbanpulse.enums.IncidentStatus.MERGED GROUP BY i.status")
     List<Object[]> countGroupByStatus();
 
-    @Query("SELECT i.category, COUNT(i) FROM Incident i WHERE i.category IS NOT NULL GROUP BY i.category")
+    @Query("SELECT i.category, COUNT(i) FROM Incident i WHERE i.category IS NOT NULL " +
+            "AND i.status <> com.urbanpulse.enums.IncidentStatus.MERGED GROUP BY i.category")
     List<Object[]> countGroupByCategory();
 }

@@ -28,8 +28,12 @@ public class ReportGroupingCriterion {
     }
 
     public boolean isCandidate(Incident incident, String category, double latitude, double longitude) {
-        return incident.getStatus().isActive()
-                && normalize(incident.getCategory()).equals(normalize(category))
+        return incident.getStatus().isActive() && matches(incident, category, latitude, longitude);
+    }
+
+    /** Same category and close enough, whatever the status of the incident. */
+    public boolean matches(Incident incident, String category, double latitude, double longitude) {
+        return normalize(incident.getCategory()).equals(normalize(category))
                 && IncidentService.calculateDistanceMeters(latitude, longitude,
                         incident.getLatitude(), incident.getLongitude()) <= radiusMeters;
     }

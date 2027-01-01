@@ -4,6 +4,8 @@ import com.urbanpulse.dto.AttachmentResponse;
 import com.urbanpulse.entity.Attachment;
 import com.urbanpulse.entity.AttachmentUploadReservation;
 import com.urbanpulse.entity.Incident;
+import com.urbanpulse.enums.IncidentStatus;
+import com.urbanpulse.exception.IncidentStateConflictException;
 import com.urbanpulse.exception.ResourceNotFoundException;
 import com.urbanpulse.repository.AttachmentRepository;
 import com.urbanpulse.repository.AttachmentUploadReservationRepository;
@@ -40,10 +42,10 @@ public class AttachmentPersistenceService {
 
     @Transactional
     public AttachmentResponse savePdf(UUID incidentId, UUID reportId, String filename, byte[] content) {
-        lockIncident(incidentId);
+        Incident incident = lockIncident(incidentId);
         enforceCapacity(incidentId, 0L);
         Attachment attachment = new Attachment();
-        attachment.setIncidentId(incidentId);
+        attachment.setIncident(incident);
         attachment.setReportId(reportId);
         attachment.setFilename(filename);
         attachment.setContentType("application/pdf");
@@ -67,7 +69,7 @@ public class AttachmentPersistenceService {
     @Transactional
     public AttachmentResponse saveCloudinaryImage(UUID incidentId, UUID reportId, String publicId,
                                                    String filename, ImageStorage.StoredImage image) {
-        lockIncident(incidentId);
+        Incident incident = lockIncident(incidentId);
         LocalDateTime now = LocalDateTime.now();
         AttachmentUploadReservation reservation = reservationRepository
                 .findByPublicIdAndIncidentIdAndExpiresAtAfter(publicId, incidentId, now)
@@ -75,7 +77,7 @@ public class AttachmentPersistenceService {
         enforceCapacity(incidentId, 1L);
 
         Attachment attachment = new Attachment();
-        attachment.setIncidentId(incidentId);
+        attachment.setIncident(incident);
         attachment.setReportId(reportId);
         attachment.setFilename(filename);
         attachment.setContentType(image.getContentType());
@@ -106,8 +108,14 @@ public class AttachmentPersistenceService {
     }
 
     private Incident lockIncident(UUID incidentId) {
-        return incidentRepository.findByIdForUpdate(incidentId)
+        Incident incident = incidentRepository.findByIdForUpdate(incidentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Incidencia no encontrada: " + incidentId));
+        // Merged while the file was being uploaded: its reports are no longer here (ADR-27).
+        if (incident.getStatus() == IncidentStatus.MERGED) {
+            throw new IncidentStateConflictException(
+                    "La incidencia se acaba de fusionar con otra. Vuelve a subir el archivo.");
+        }
+        return incident;
     }
 
     private AttachmentResponse toResponse(Attachment attachment) {

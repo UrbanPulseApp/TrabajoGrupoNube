@@ -122,6 +122,48 @@ class IncidentAuditEventsTest {
     }
 
     @Test
+    void shouldRecordIncidentStatusChangedForEachMergedIncident() throws Exception {
+        User operator = createUser(Role.OPERATOR);
+        UUID targetId = createIncident(IncidentStatus.VALIDATED);
+        UUID firstSourceId = createIncident(IncidentStatus.REPORTED);
+        UUID secondSourceId = createIncident(IncidentStatus.VALIDATED);
+        // The merge increments the versions in the database, so the rows must already be there.
+        incidentRepository.flush();
+
+        perform(operator, post("/api/incidents/" + targetId + "/merge"),
+                "{\"sourceIncidentIds\": [\"" + firstSourceId + "\", \"" + secondSourceId + "\"], "
+                        + "\"reason\": \" Mismo semáforo \"}").andExpect(status().isOk());
+
+        JsonNode first = singleEventOf(firstSourceId);
+        assertStatusChanged(first, "REPORTED", "MERGED", "Mismo semáforo");
+        assertActor(first, operator);
+        assertStatusChanged(singleEventOf(secondSourceId), "VALIDATED", "MERGED", "Mismo semáforo");
+        // The status of the target does not change.
+        assertThat(eventsOf(targetId)).isEmpty();
+    }
+
+    @Test
+    void shouldRecordIncidentReportedForTheIncidentCreatedByASplit() throws Exception {
+        User operator = createUser(Role.OPERATOR);
+        UUID sourceId = reportIncident(createUser(Role.CITIZEN), "/api/reports", "$.incidentId");
+        Incident source = incidentRepository.findById(sourceId).orElseThrow();
+        source.addConfirmedReport(createUser(Role.CITIZEN).getId(), "Otro bache", "STREET", 36.7185, -4.4205,
+                LocalDateTime.now());
+        incidentRepository.flush();
+        UUID movedReportId = source.getReports().get(1).getId();
+
+        String body = perform(operator, post("/api/incidents/" + sourceId + "/split"),
+                "{\"reportIds\": [\"" + movedReportId + "\"], \"title\": \"Otro bache\", "
+                        + "\"reason\": \"Son dos baches\"}")
+                .andExpect(status().is2xxSuccessful())
+                .andReturn().getResponse().getContentAsString();
+
+        assertIncidentReported(UUID.fromString(JsonPath.read(body, "$.id")), operator);
+        // Only the event of its creation: the status of the source does not change.
+        singleEventOf(sourceId);
+    }
+
+    @Test
     void shouldCopyTheRequestIdIntoTheCorrelationId() throws Exception {
         UUID incidentId = createIncident(IncidentStatus.REPORTED);
 

@@ -131,3 +131,20 @@
 .assign-state { padding: 1px 6px; border-radius: var(--r-sm); font-size: 0.75rem; font-weight: 650; background: var(--sunken); color: var(--ink-2); }
 .assign-state.is-active { background: var(--accent-soft); color: color-mix(in srgb, var(--accent-strong) 60%, var(--ink)); }
 .assign-state.is-completed { background: color-mix(in srgb, var(--st-resolved) 16%, var(--surface)); color: color-mix(in srgb, var(--st-resolved) 70%, var(--ink)); }
+
+/* ---------- Unificación de avisos ---------- */
+.grouping-choices { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.grouping-choices legend { margin-bottom: 8px; padding: 0; }
+.grouping-choice {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); cursor: pointer;
+}
+.grouping-choice:has(input:checked) { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
+.grouping-choice:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
+.grouping-choice input { margin-top: 4px; accent-color: var(--brand); }
+.grouping-choice > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.grouping-choice small { flex-basis: 100%; color: var(--muted); }
+.grouping-text { white-space: pre-line; overflow-wrap: anywhere; font-size: 0.9rem; }
+.grouping-form { padding-top: 12px; border-top: 1px solid var(--line); }
+.grouping-other { margin-top: 14px; }
+.merged-notice { margin-bottom: 20px; }
