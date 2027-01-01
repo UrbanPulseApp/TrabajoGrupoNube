@@ -1,0 +1,66 @@
+Limit  (cost=30068.57..30070.90 rows=20 width=138) (actual time=82.930..86.038 rows=20 loops=1)
+  Buffers: shared hit=10993 read=10859
+  ->  Gather Merge  (cost=30068.57..30391.99 rows=2772 width=138) (actual time=82.929..86.035 rows=20 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=10993 read=10859
+        ->  Sort  (cost=29068.55..29072.01 rows=1386 width=138) (actual time=80.417..80.418 rows=20 loops=3)
+              Sort Key: created_at DESC
+              Sort Method: top-N heapsort  Memory: 30kB
+              Buffers: shared hit=10993 read=10859
+              Worker 0:  Sort Method: top-N heapsort  Memory: 30kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 30kB
+              ->  Parallel Seq Scan on incidents  (cost=0.00..29031.67 rows=1386 width=138) (actual time=0.024..75.856 rows=55556 loops=3)
+                    Filter: (((status)::text = 'REPORTED'::text) AND (lower((category)::text) = 'street'::text))
+                    Rows Removed by Filter: 277778
+                    Buffers: shared hit=10881 read=10859
+Planning:
+  Buffers: shared hit=100
+Planning Time: 0.757 ms
+Execution Time: 86.104 ms
+Limit  (cost=49928.29..49930.62 rows=20 width=138) (actual time=54.349..58.454 rows=20 loops=1)
+  Buffers: shared hit=11089 read=10763
+  ->  Gather Merge  (cost=49811.61..147040.70 rows=833334 width=138) (actual time=54.159..58.424 rows=1020 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=11089 read=10763
+        ->  Sort  (cost=48811.59..49853.26 rows=416667 width=138) (actual time=51.774..51.808 rows=594 loops=3)
+              Sort Key: created_at DESC
+              Sort Method: top-N heapsort  Memory: 311kB
+              Buffers: shared hit=11089 read=10763
+              Worker 0:  Sort Method: top-N heapsort  Memory: 311kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 311kB
+              ->  Parallel Seq Scan on incidents  (cost=0.00..25906.67 rows=416667 width=138) (actual time=0.105..23.162 rows=333333 loops=3)
+                    Buffers: shared hit=10977 read=10763
+Planning Time: 0.064 ms
+Execution Time: 58.550 ms
+Finalize Aggregate  (cost=30035.35..30035.36 rows=1 width=8) (actual time=90.259..93.403 rows=1 loops=1)
+  Buffers: shared hit=11073 read=10667
+  ->  Gather  (cost=30035.13..30035.34 rows=2 width=8) (actual time=90.104..93.397 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=11073 read=10667
+        ->  Partial Aggregate  (cost=29035.13..29035.14 rows=1 width=8) (actual time=87.642..87.643 rows=1 loops=3)
+              Buffers: shared hit=11073 read=10667
+              ->  Parallel Seq Scan on incidents  (cost=0.00..29031.67 rows=1386 width=0) (actual time=0.020..84.657 rows=55556 loops=3)
+                    Filter: (((status)::text = 'REPORTED'::text) AND (lower((category)::text) = 'street'::text))
+                    Rows Removed by Filter: 277778
+                    Buffers: shared hit=11073 read=10667
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.098 ms
+Execution Time: 93.436 ms
+Finalize Aggregate  (cost=27948.55..27948.56 rows=1 width=8) (actual time=38.777..41.802 rows=1 loops=1)
+  Buffers: shared hit=11169 read=10571
+  ->  Gather  (cost=27948.33..27948.54 rows=2 width=8) (actual time=38.630..41.796 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=11169 read=10571
+        ->  Partial Aggregate  (cost=26948.33..26948.34 rows=1 width=8) (actual time=36.229..36.230 rows=1 loops=3)
+              Buffers: shared hit=11169 read=10571
+              ->  Parallel Seq Scan on incidents  (cost=0.00..25906.67 rows=416667 width=0) (actual time=0.016..23.442 rows=333333 loops=3)
+                    Buffers: shared hit=11169 read=10571
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.082 ms
+Execution Time: 41.834 ms

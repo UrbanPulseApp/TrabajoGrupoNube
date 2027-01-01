@@ -2,8 +2,10 @@
 // Used to compare the baseline with the final architecture under the same conditions (issue #158).
 //
 //   BACKEND_IMAGE=urbanpulse-k6/backend:<label> \
-//   node pruebas/k6/comparacion/run.mjs --scripts <version>/pruebas/k6 --out <dir> [--only exp1,exp2]
+//   node pruebas/k6/comparacion/run.mjs --scripts <version>/pruebas/k6 --out <dir>
+//     [--only exp1,exp2] [--rounds 3] [--rates "10,25,...,1500"] [--volumes "1000,...,1000000"]
 //
+// Full steps in README.md. In PowerShell, quote the comma-separated lists.
 // The scripts and the seed come from the measured version. Finished passes are skipped, so an
 // interrupted run can be resumed with the same command.
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,9 +13,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, rmS
 import { cpus } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
-const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter(Boolean)
-    .map((part) => { const [key, ...rest] = part.trim().split(' '); return [key, rest.join(' ')]; }));
+const { values: args } = parseArgs({
+    options: Object.fromEntries(['scripts', 'out', 'only', 'rounds', 'rates', 'volumes'].map((name) => [name, { type: 'string' }])),
+});
+if (!args.scripts || !args.out) throw new Error('--scripts and --out are required, see README.md');
 const HERE = dirname(fileURLToPath(import.meta.url));
 const COMPOSE = join(HERE, 'compose.yml');
 const SCRIPTS = resolve(args.scripts);

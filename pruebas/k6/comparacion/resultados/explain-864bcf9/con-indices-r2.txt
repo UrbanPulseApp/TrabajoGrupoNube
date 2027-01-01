@@ -1,0 +1,50 @@
+Limit  (cost=0.42..7.02 rows=20 width=138) (actual time=0.061..0.099 rows=20 loops=1)
+  Buffers: shared hit=3 read=3
+  ->  Index Scan using idx_incidents_created_at on incidents  (cost=0.42..55223.43 rows=167536 width=138) (actual time=0.060..0.096 rows=20 loops=1)
+        Filter: (((status)::text = 'REPORTED'::text) AND (lower((category)::text) = 'street'::text))
+        Rows Removed by Filter: 96
+        Buffers: shared hit=3 read=3
+Planning:
+  Buffers: shared hit=150 dirtied=2
+Planning Time: 1.078 ms
+Execution Time: 0.148 ms
+Limit  (cost=48.15..49.10 rows=20 width=138) (actual time=0.218..0.225 rows=20 loops=1)
+  Buffers: shared hit=8 read=20
+  ->  Index Scan using idx_incidents_created_at on incidents  (cost=0.42..47723.43 rows=1000000 width=138) (actual time=0.023..0.195 rows=1020 loops=1)
+        Buffers: shared hit=8 read=20
+Planning Time: 0.033 ms
+Execution Time: 0.248 ms
+Finalize Aggregate  (cost=29614.02..29614.03 rows=1 width=8) (actual time=82.884..86.110 rows=1 loops=1)
+  Buffers: shared hit=36 read=22528
+  ->  Gather  (cost=29613.80..29614.01 rows=2 width=8) (actual time=82.618..86.103 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=36 read=22528
+        ->  Partial Aggregate  (cost=28613.80..28613.81 rows=1 width=8) (actual time=79.316..79.317 rows=1 loops=3)
+              Buffers: shared hit=36 read=22528
+              ->  Parallel Bitmap Heap Scan on incidents  (cost=5477.67..28439.29 rows=69807 width=0) (actual time=19.238..76.396 rows=55556 loops=3)
+                    Recheck Cond: (((status)::text = 'REPORTED'::text) AND (lower((category)::text) = 'street'::text))
+                    Heap Blocks: exact=7284
+                    Buffers: shared hit=36 read=22528
+                    ->  Bitmap Index Scan on idx_incidents_status_lower_category_created_at  (cost=0.00..5435.79 rows=167536 width=0) (actual time=19.485..19.485 rows=166667 loops=1)
+                          Index Cond: (((status)::text = 'REPORTED'::text) AND (lower((category)::text) = 'street'::text))
+                          Buffers: shared read=824
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.096 ms
+Execution Time: 86.174 ms
+Finalize Aggregate  (cost=22188.97..22188.98 rows=1 width=8) (actual time=44.457..46.608 rows=1 loops=1)
+  Buffers: shared hit=8 read=2730
+  ->  Gather  (cost=22188.76..22188.97 rows=2 width=8) (actual time=44.284..46.601 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=8 read=2730
+        ->  Partial Aggregate  (cost=21188.76..21188.77 rows=1 width=8) (actual time=41.211..41.211 rows=1 loops=3)
+              Buffers: shared hit=8 read=2730
+              ->  Parallel Index Only Scan using idx_incidents_created_at on incidents  (cost=0.42..20147.09 rows=416667 width=0) (actual time=0.049..28.443 rows=333333 loops=3)
+                    Heap Fetches: 0
+                    Buffers: shared hit=8 read=2730
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.090 ms
+Execution Time: 46.649 ms

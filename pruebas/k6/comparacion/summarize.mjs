@@ -1,17 +1,22 @@
-// Merges the passes measured by run.mjs into one JSON (without host process names) and prints the report tables (mean and range).
-//   node pruebas/k6/comparacion/summarize.mjs <run.mjs output dir> [merged.json]
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Prints the report tables (mean and range) from the passes measured by run.mjs. The source is either
+// its output directory or a merged JSON from resultados/. With a second argument it also writes the
+// merged JSON, without the host process names.
+//   node pruebas/k6/comparacion/summarize.mjs <run.mjs output dir | merged.json> [merged.json]
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const [, , dir, merged] = process.argv;
-const passes = readdirSync(dir).filter((name) => /^exp\d.*-r\d+\.json$/.test(name))
-    .map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')))
+const [, , source, merged] = process.argv;
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+const passes = (statSync(source).isDirectory()
+    ? readdirSync(source).filter((name) => /^exp\d.*-r\d+\.json$/.test(name)).map((name) => readJson(join(source, name)))
+    : readJson(source))
     .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
 if (merged) writeFileSync(merged, `[\n${passes.map((pass) => JSON.stringify({ ...pass, host: { cpu: pass.host.cpu } })).join(',\n')}\n]\n`);
 
 const groups = new Map();
 for (const pass of passes) {
-    const key = pass.id.replace(/-r\d+$/, '');
+    // Discarded passes are grouped by series, so they are never mixed with each other.
+    const key = pass.id.replace(/-r\d+$/, '') + (pass.discarded ? ` [${pass.discarded.series}]` : '');
     groups.set(key, [...(groups.get(key) || []), pass]);
 }
 const number = (value, digits) => value.toLocaleString('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: 'always' });

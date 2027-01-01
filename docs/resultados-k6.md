@@ -1,8 +1,9 @@
 # Resultados consolidados de pruebas k6 — UrbanPulse
 
-**Fecha de actualización:** 15 de noviembre de 2026 (re-mediciones de la Issue #72 en la sección 7)  
+**Fecha de actualización:** 1 de enero de 2027 (baseline de la comparación de arquitecturas, Issue #158, en la sección 9)  
 **Entorno A (mediciones originales, secciones 2–5):** equipo local de los autores; monolito Spring Boot 2.6.7 instrumentado con Spring Boot Actuator y Micrometer Prometheus; k6 v2.3.0. La versión original del informe indicaba "Java 17" y "PostgreSQL 14/15", que no coinciden con el stack del proyecto (Java 11 en CI y PostgreSQL 16 en `docker-compose.yml`). **Pendiente de confirmar por los autores** la JVM, la versión de PostgreSQL y el hardware exactos del entorno A.  
 **Entorno B (re-mediciones, sección 7):** Intel Core i5-10400F (6 núcleos / 12 hilos), 15,8 GB de RAM, Windows 11; JVM OpenJDK 19.0.2 ejecutando el JAR de Spring Boot 2.6.7; PostgreSQL 16.15 (contenedor `postgres:16-alpine` de `docker-compose.yml`); k6 v2.4.0 en la misma máquina que el backend.  
+**Entorno D (sección 9):** el mismo equipo que el entorno B, con otra configuración: backend en un contenedor con Temurin 11.0.33.1 y 2 GB de límite, en lugar del JAR con Java 19; PostgreSQL 16.15 en contenedor; k6 v2.4.0 en la misma máquina que el backend.  
 **Instancia de pruebas:** Puerto 8081 sobre base aislada `urbanpulse_k6` (las 5.010 incidencias de desarrollo en `urbanpulse` se mantuvieron intactas).  
 **Objetivos de nivel de servicio (SLO):** Latencia $p(95) < 500\text{ ms}$, tasa de fallos HTTP $< 1\%$ y descartes de ejecución `dropped_iterations == 0` (en ejecutores de llegada).
 
@@ -267,27 +268,29 @@ En el entorno B ninguna de estas tasas incumple el SLO, así que **el límite de
 
 ---
 
-## 8. Comparación entre el baseline y la arquitectura final (Issue #158)
+## 9. Comparación entre el baseline y la arquitectura final (Issue #158)
 
 **Estado:** solo está medido el baseline. La columna de la arquitectura final y la explicación de las diferencias se añadirán cuando esté terminada.
 
-### 8.1. Entorno y método
+### 9.1. Entorno y método
 
 - **Versión medida:** commit `864bcf9`, anterior a la iteración 2, con los scripts y la semilla de ese mismo commit, sin modificar.
-- **Equipo:** Intel Core i5-10400F (6 núcleos / 12 hilos), 16 GB de RAM, Windows 11 Home; Docker Engine 29.10.2 sobre WSL2 (12 CPU y 7,7 GiB); k6 v2.4.0 en el mismo equipo que el backend.
-- **Backend:** contenedor creado con `docker/spring-boot.Dockerfile`, Temurin 11.0.33.1, límite de 2 GB (heap máximo de 1,5 GB), perfil `k6` y pool HikariCP de 10 conexiones.
+- **Equipo:** entorno D, es decir, el equipo del entorno B (Intel Core i5-10400F, 6 núcleos / 12 hilos, 15,8 GB de RAM, Windows 11 Home) con Docker Engine 29.10.2 sobre WSL2 (12 CPU y 7,7 GiB); k6 v2.4.0 en el mismo equipo que el backend.
+- **Backend:** contenedor creado con el código de `864bcf9` y el `docker/spring-boot.Dockerfile` de `main`, porque ese fichero aún no existía en `864bcf9`. Temurin 11.0.33.1, límite de 2 GB (heap máximo de 1,5 GB), perfil `k6` y pool HikariCP de 10 conexiones.
 - **Base de datos:** PostgreSQL 16.15 (`postgres:16-alpine`) con su configuración por defecto.
 - **Cada pasada:** base resembrada, `VACUUM ANALYZE` y `CHECKPOINT`. Cada ronda empieza con el backend reiniciado y el mismo calentamiento, y las rondas pares invierten el orden de las tasas, de las variantes del experimento 3 y de los índices.
-- **Reproducción:** `pruebas/k6/comparacion/` contiene el Compose aislado, el ejecutor (`run.mjs`) y el generador de tablas (`summarize.mjs`). Los datos de todas las pasadas de esta sección están en `resultados/baseline-864bcf9.json`.
+- **Reproducción:** los comandos completos están en [`pruebas/k6/comparacion/README.md`](../pruebas/k6/comparacion/README.md). Las tasas de 1.000, 1.200 y 1.500 it/s no están en la lista por defecto de `run.mjs` y se piden con `--rates`.
+- **Datos:** `pruebas/k6/comparacion/resultados/` contiene las pasadas de las tablas (`baseline-864bcf9.json`), las descartadas (`baseline-864bcf9-descartadas.json`) y las salidas de `EXPLAIN` (`explain-864bcf9/`).
 
-El backend se ejecuta aquí en un contenedor con Java 11, no como JAR con Java 19 en Windows, así que estos valores **no son comparables** con los de la sección 7 aunque el procesador sea el mismo. Las latencias son medias de 3 pasadas en milisegundos, con el rango entre paréntesis.
+El backend se ejecuta aquí en un contenedor con Java 11, no como JAR con Java 19 en Windows, así que estos valores **no son comparables** con los de la sección 7 aunque el equipo sea el mismo. Las latencias son medias de 3 pasadas en milisegundos, con el rango entre paréntesis.
 
 **Carga ajena.** El equipo no estaba dedicado a las pruebas:
 
-- Una primera serie del experimento 2 y la tercera pasada del 1 coincidieron con otro programa que usaba CPU. Se repitieron completas y las tablas usan solo la segunda serie. En la primera, una pasada a 600 it/s y otra a 700 it/s superaron los 500 ms.
-- En la segunda serie, las segundas pasadas de 800 y 1.000 it/s coincidieron con el arranque de otros programas y la CPU del equipo llegó al 99–100 %. Dieron un $p95$ de 2.306 ms (4.257 descartes y 1.296 peticiones fallidas) y de 5.273 ms (16.425 descartes). **Las tablas usan su repetición**, hecha el mismo día tras un reinicio y un calentamiento nuevos. Durante la repetición el navegador seguía abierto y usaba casi 2 núcleos.
+- Una primera serie del experimento 2 y la tercera pasada del 1 coincidieron con otro programa que usaba CPU. Se repitieron completas y las tablas usan solo la segunda serie. En la primera, incumplieron el SLO una pasada a 600 it/s, otra a 700, otra a 1.000, dos a 1.200 y las tres a 1.500.
+- En la segunda serie, las segundas pasadas de 800 y 1.000 it/s coincidieron con el arranque de otros programas y la CPU del equipo llegó al 99–100 %. Dieron un $p95$ de 2.306 ms (4.257 descartes y 1.296 peticiones fallidas) y de 5.273 ms (16.425 descartes). **Las tablas usan su repetición**, hecha unas diez horas después tras un reinicio y un calentamiento nuevos, sin las pasadas de 1.500 y 1.200 it/s que las precedían en su ronda. Durante la repetición el navegador seguía abierto y usaba casi 2 núcleos.
+- Las 46 pasadas descartadas se conservan, con el motivo de cada una, en `baseline-864bcf9-descartadas.json`.
 
-### 8.2. Experimento 1: línea base (5.000 incidencias, 10 VUs)
+### 9.2. Experimento 1: línea base (5.000 incidencias, 10 VUs)
 
 | Variante | Operación | Peticiones/s | $p50$ | $p95$ | $p99$ | Errores |
 |---|---|---:|---:|---:|---:|---:|
@@ -300,7 +303,7 @@ El backend se ejecuta aquí en un contenedor con Java 11, no como JAR con Java 1
 
 Todas las operaciones cumplen el SLO. Sin pausa, el equipo trabaja al 87–94 % de CPU, así que ese throughput es el límite del conjunto k6, backend y base de datos.
 
-### 8.3. Experimento 2: capacidad (`constant-arrival-rate`, 1 minuto por pasada)
+### 9.3. Experimento 2: capacidad (`constant-arrival-rate`, 1 minuto por pasada)
 
 | Tasa (it/s) | Tasa real (req/s) | $p50$ | $p95$ | $p95$ por pasada | $p99$ | `dropped_iterations` | Peticiones fallidas (3 pasadas) |
 |---|---:|---:|---:|---|---:|---:|---:|
@@ -319,9 +322,10 @@ Todas las operaciones cumplen el SLO. Sin pausa, el equipo trabaja al 87–94 % 
 
 - **Hasta 800 it/s** las tres pasadas cumplen el SLO, sin descartes ni errores.
 - **A 1.000 it/s** cumplen dos de tres. La segunda también falló al repetirla ($p95$ de 1.383 ms y 1.409 descartes), con la CPU del equipo al 94 %.
-- **A 1.200 y 1.500 it/s** cumple una de tres, y en las que fallan HikariCP llega a unas 189 peticiones en espera. El límite estable está en torno a 800 it/s: a partir de 1.000 it/s el resultado depende de la pasada.
+- **A 1.200 y 1.500 it/s** cumple una de tres, y en las que fallan HikariCP llega a unas 189 peticiones en espera.
+- **Conclusión:** sin otros programas compitiendo por la CPU, el listado con 5.000 incidencias cumple en las tres pasadas hasta 800 it/s; a partir de 1.000 it/s el resultado depende de la pasada. No es un límite exacto: la segunda pasada de 800 it/s es una repetición (9.1) y, en la serie descartada, hubo pasadas a 600 y 700 it/s por encima de 500 ms.
 
-### 8.4. Experimento 3: pico de 800 it/s con y sin mapa
+### 9.4. Experimento 3: pico de 800 it/s con y sin mapa
 
 | Variante | Fase | $p50$ creación | $p95$ creación | $p99$ creación | $p50$ mapa | $p95$ mapa | $p99$ mapa |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -336,7 +340,7 @@ Todas las operaciones cumplen el SLO. Sin pausa, el equipo trabaja al 87–94 % 
 - Las seis pasadas **incumplen el SLO en el pico** y llenan el pool: 10 conexiones activas y 189 peticiones en espera. En la recuperación el $p95$ vuelve a menos de 45 ms.
 - Con mapa, el $p95$ medio de creación en el pico es el doble, pero los rangos se solapan, así que tres pasadas no bastan para atribuirlo al mapa.
 
-### 8.5. Experimento 4: volumen e índices ($p95$)
+### 9.5. Experimento 4: volumen e índices ($p95$)
 
 | Filas e índices | Filtrada | Paginación profunda | Analítica | `POST` | `PATCH` | Peticiones fallidas |
 |---|---:|---:|---:|---:|---:|---:|
@@ -351,9 +355,9 @@ Todas las operaciones cumplen el SLO. Sin pausa, el equipo trabaja al 87–94 % 
 
 - Hasta 100.000 filas todo cumple el SLO, con o sin índices.
 - Con 1.000.000 de filas, los índices devuelven la consulta filtrada al SLO (de 1.028 a 179 ms). **La analítica lo incumple en las dos configuraciones** (≈1,5 s), porque agrega toda la tabla en cada petición.
-- `EXPLAIN` con 1.000.000 de filas (media de 3, sin y con índices): filtrada 92,7 y 0,1 ms; paginación 59,9 y 0,2 ms; `count(*)` filtrado 104,1 y 74,0 ms; `count(*)` total 43,2 y 47,5 ms.
+- `EXPLAIN` con 1.000.000 de filas (media de 3, sin y con índices): filtrada 92,7 y 0,1 ms; paginación 59,9 y 0,2 ms; `count(*)` filtrado 104,1 y 74,0 ms; `count(*)` total 43,2 y 47,5 ms. Las seis salidas completas están en `resultados/explain-864bcf9/`.
 
-### 8.6. Métricas internas
+### 9.6. Métricas internas
 
 | Grupo de pasadas | CPU de la JVM, media (%) | CPU de la JVM, máx. (%) | Heap máx. (MB) | HikariCP activas, máx. | HikariCP en espera, máx. | PostgreSQL (núcleos) | CPU del equipo (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -384,8 +388,9 @@ Todas las operaciones cumplen el SLO. Sin pausa, el equipo trabaja al 87–94 % 
 
 Micrometer se lee cada 5 s, por lo que puede perder picos más cortos. El baseline no tiene caché ni eventos pendientes, así que esas dos métricas solo existirán en la arquitectura final.
 
-### 8.7. Pendiente
+### 9.7. Pendiente
 
 1. Fijar el commit final y medirlo con el perfil `full` en este equipo, con el mismo método.
-2. Añadir la comparación, la tasa de aciertos de la caché, los eventos pendientes y las capturas de Grafana.
-3. Confirmar con los autores los datos del entorno A o indicar que no se conservan.
+2. Preparar antes el Compose de la arquitectura final: el actual solo levanta el monolito, PostgreSQL, Prometheus y Grafana. Hay que añadir Redis, RabbitMQ y los microservicios, y que `run.mjs` recoja los aciertos de la caché y los eventos pendientes. Sin Redis se mediría la versión final sin caché.
+3. Añadir la comparación, la tasa de aciertos de la caché, los eventos pendientes y las capturas de Grafana.
+4. Confirmar con los autores los datos del entorno A o indicar que no se conservan.
