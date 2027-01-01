@@ -12,7 +12,8 @@ export const STATUSES = [
   ["REOPENED", "Reabierta"],
   ["REJECTED", "Rechazada"],
 ];
-export const STATUS_LABEL = Object.fromEntries(STATUSES);
+// MERGED is not in STATUSES because lists, map and totals leave it out (ADR-27).
+export const STATUS_LABEL = { ...Object.fromEntries(STATUSES), MERGED: "Fusionada" };
 
 export const STATUS_HELP = {
   REPORTED: "Hemos recibido el aviso y está pendiente de revisión.",
@@ -23,6 +24,7 @@ export const STATUS_HELP = {
   CLOSED: "La incidencia está cerrada.",
   REOPENED: "El problema ha vuelto a aparecer y se reabrió.",
   REJECTED: "No se ha podido tramitar como incidencia municipal.",
+  MERGED: "Se unió a otra incidencia que describe el mismo problema.",
 };
 
 // Camino habitual de una incidencia (REOPENED y REJECTED son desvíos)
@@ -30,6 +32,9 @@ export const LIFECYCLE = ["REPORTED", "VALIDATED", "ASSIGNED", "IN_PROGRESS", "R
 
 export const OPEN_STATUSES = ["REPORTED", "VALIDATED", "ASSIGNED", "IN_PROGRESS", "REOPENED"];
 export const DONE_STATUSES = ["RESOLVED", "CLOSED"];
+// Another incident can only absorb one before its work starts, and a final one no longer changes (ADR-27).
+export const MERGEABLE_STATUSES = ["REPORTED", "VALIDATED"];
+export const FINAL_STATUSES = ["REJECTED", "CLOSED", "MERGED"];
 
 export const CATEGORIES = [
   ["STREET", "Vía pública"],

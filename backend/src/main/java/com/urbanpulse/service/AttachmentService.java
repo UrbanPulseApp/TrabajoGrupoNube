@@ -2,6 +2,7 @@ package com.urbanpulse.service;
 
 import com.urbanpulse.dto.AttachmentResponse;
 import com.urbanpulse.entity.Attachment;
+import com.urbanpulse.entity.Incident;
 import com.urbanpulse.entity.Report;
 import com.urbanpulse.exception.ImageStorageUnavailableException;
 import com.urbanpulse.exception.ResourceNotFoundException;
@@ -21,6 +22,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -63,7 +65,7 @@ public class AttachmentService {
     /**
      * @param reportId report the file belongs to, or null when it is added to the incident itself
      */
-    public AttachmentResponse upload(UUID incidentId, UUID reportId, MultipartFile file) {
+    public AttachmentResponse upload(UUID requestedIncidentId, UUID reportId, MultipartFile file) {
         if (file == null || file.isEmpty()) throw new IllegalArgumentException("Selecciona un archivo no vacío");
         if (file.getSize() > MAX_SIZE) throw new IllegalArgumentException("El archivo supera el máximo de 10 MB");
 
@@ -84,6 +86,7 @@ public class AttachmentService {
         }
 
         String filename = cleanFilename(file.getOriginalFilename());
+        UUID incidentId = followMerges(requestedIncidentId);
         if (reportId != null) {
             checkOwnReport(incidentId, reportId);
         }
@@ -91,6 +94,22 @@ public class AttachmentService {
             return persistenceService.savePdf(incidentId, reportId, filename, content);
         }
         return uploadImage(incidentId, reportId, filename, content);
+    }
+
+    // The files are sent after the report, so an operator may have merged the incident in between: they
+    // go with the report to the incident that absorbed it (ADR-27).
+    private UUID followMerges(UUID incidentId) {
+        UUID current = incidentId;
+        Optional<UUID> absorbedBy = findAbsorbingIncident(current);
+        while (absorbedBy.isPresent()) {
+            current = absorbedBy.get();
+            absorbedBy = findAbsorbingIncident(current);
+        }
+        return current;
+    }
+
+    private Optional<UUID> findAbsorbingIncident(UUID incidentId) {
+        return incidentRepository.findById(incidentId).map(Incident::getMergedIntoIncidentId);
     }
 
     // Only the author of a report can add files to it.

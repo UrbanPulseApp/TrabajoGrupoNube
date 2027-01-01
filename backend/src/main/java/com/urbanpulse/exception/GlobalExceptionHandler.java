@@ -20,8 +20,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.urbanpulse.security.token.TokenIssuingUnavailableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import javax.persistence.OptimisticLockException;
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -99,6 +101,23 @@ public class GlobalExceptionHandler {
                                                                   HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, "REPORT_TARGET_NOT_ELIGIBLE",
                 "Report target not eligible", ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(IncidentStateConflictException.class)
+    public ResponseEntity<ApiError> handleIncidentStateConflict(IncidentStateConflictException ex,
+                                                                HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, "INCIDENT_STATE_CONFLICT",
+                "Incident state conflict", ex.getMessage(), request, null);
+    }
+
+    // Somebody else changed the same data first (ADR-27). The JPA exception comes from explicit locks,
+    // which Spring does not translate outside a repository.
+    @ExceptionHandler({ConcurrencyFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<ApiError> handleConcurrentModification(Exception ex, HttpServletRequest request) {
+        log.warn("Modificación concurrente en {}: {}", request.getRequestURI(), ex.getMessage());
+        return build(HttpStatus.CONFLICT, "CONCURRENT_MODIFICATION", "Concurrent modification",
+                "Otra persona acaba de cambiar estos datos. Vuelve a cargar la página y repite la acción.",
+                request, null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

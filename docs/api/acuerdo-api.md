@@ -91,6 +91,8 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Listar/consultar incidencias, mapa, contexto urbano, duplicados, historial y descargar evidencias | Público |
 | Enviar reportes, registrar incidencias y subir evidencias | `CITIZEN`, `OPERATOR`, `ADMIN` |
 | Cambiar estado de una incidencia | `OPERATOR`, `ADMIN` |
+| Ver y descartar sugerencias de agrupación, fusionar y separar incidencias | `OPERATOR`, `ADMIN` |
+| Listar los reportes de una incidencia | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
 | Crear asignaciones | `OPERATOR`, `ADMIN` |
 | Listar los técnicos activos (`GET /api/technicians`) | `OPERATOR`, `ADMIN` |
 | Listar asignaciones | `OPERATOR`, `TECHNICIAN`, `ADMIN` |
@@ -103,31 +105,75 @@ Roles disponibles: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` y `AU
 | Consultar notificaciones | Sesión iniciada (cualquier rol) |
 | Crear y marcar notificaciones | `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST` |
 
-Las respuestas públicas no incluyen correos, contraseñas ni el identificador del reportero. Cada reporte guarda quién lo envía ([ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md)), pero el público solo ve cuántas personas han reportado (`reportCount`). La consulta de los reportes propios y de los de una incidencia llega con [#119](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/119).
+Las respuestas públicas no incluyen correos, contraseñas ni el identificador del reportero. Cada reporte guarda quién lo envía ([ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md)), pero el público solo ve cuántas personas han reportado (`reportCount`). El personal municipal puede leer los reportes de una incidencia, sin su autor (§4). La consulta de los reportes propios llega con [#119](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/119).
 
 ## 4. Incidencias (`/api/incidents`)
 
 | Método y ruta | Función |
 |---|---|
 | `POST /api/incidents` | **Obsoleto:** usa `POST /api/reports`. Registra una incidencia en `REPORTED` con su reporte original, crea su evento inicial y la enriquece con contexto urbano. Devuelve `201 Created`. |
-| `GET /api/incidents` | Lista paginada (§13.2) con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. |
-| `GET /api/incidents/map` | Devuelve las incidencias situadas dentro de un área para pintarlas en el mapa. |
+| `GET /api/incidents` | Lista paginada (§13.2) con `status`, `category`, `q`, `from`, `to`, `page`, `size` (1-100) y `sort`. Sin `status` no incluye las fusionadas (`MERGED`). |
+| `GET /api/incidents/map` | Devuelve las incidencias situadas dentro de un área para pintarlas en el mapa, sin las fusionadas. |
 | `GET /api/incidents/duplicates` | Incidencias activas (`REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` y `REOPENED`) cerca de un punto, de la más cercana a la más lejana. `latitude` y `longitude` son obligatorios; `category` y `radiusMeters`, opcionales. |
-| `GET /api/incidents/{id}` | Consulta el detalle de la incidencia. |
+| `GET /api/incidents/{id}` | Consulta el detalle de la incidencia. Si está fusionada, incluye `mergedIntoIncidentId`. |
 | `GET /api/incidents/{id}/context` | Consulta el contexto urbano enriquecido (barrio, distrito, clima, tráfico, observaciones y activos físicos cercanos). |
 | `PATCH /api/incidents/{id}` | Cambia estado según la máquina de estados y conserva el motivo en historial. |
-| `GET /api/incidents/{id}/status-changes` | Devuelve el historial cronológico. El monolito guarda el actor (`actorId`) de cada cambio, pero la respuesta pública no lo incluye. |
+| `GET /api/incidents/{id}/status-changes` | Devuelve el historial cronológico; el de una incidencia fusionada se conserva. El monolito guarda el actor (`actorId`) de cada cambio, pero la respuesta pública no lo incluye. |
 
 Ejemplo de listado: `GET /api/incidents?status=REPORTED&q=farola&page=0&size=10&sort=-createdAt`.
 Ejemplo de mapa: `GET /api/incidents/map?minLatitude=36.65&maxLatitude=36.78&minLongitude=-4.60&maxLongitude=-4.33&limit=1000`. Los cuatro límites geográficos son obligatorios y `limit` es opcional (1-5000, por defecto 5000); los valores no válidos devuelven `400`. La respuesta es una lista sin paginar, de la más reciente a la más antigua, con `id`, `title`, `description`, `category`, `status`, `createdAt`, `latitude`, `longitude` y `reportCount`. Si hay más incidencias que `limit`, se devuelven las más recientes sin avisar del recorte; [ADR-24](../adr/ADR-24-carga-incidencias-mapa-area-visible.md) cambia esta respuesta en la iteración 2 ([#120](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/120)).
 Ejemplo de duplicados: `GET /api/incidents/duplicates?latitude=36.7185&longitude=-4.4205&category=STREET`. Sin `radiusMeters` se usa el radio de agrupación configurado en el servidor (`REPORT_GROUPING_RADIUS_METERS`, 50 m por defecto), el mismo que aplica `POST /api/reports`. El cálculo (prefiltrado por *bounding box* y distancia Haversine) se justifica en [ADR-11](../adr/ADR-11-deteccion-preventiva-incidencias-duplicadas.md).
 
-El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason` es obligatorio para `REJECTED`. Transiciones admitidas: `REPORTED → VALIDATED/REJECTED`, `VALIDATED → ASSIGNED/REJECTED`, `ASSIGNED → IN_PROGRESS/VALIDATED`, `IN_PROGRESS → RESOLVED`, `RESOLVED → CLOSED/REOPENED` y `REOPENED → ASSIGNED/IN_PROGRESS`.
+El `PATCH` recibe `{"status":"VALIDATED","reason":"Datos suficientes"}`. `reason` es obligatorio para `REJECTED`. Transiciones admitidas: `REPORTED → VALIDATED/REJECTED/MERGED`, `VALIDATED → ASSIGNED/REJECTED/MERGED`, `ASSIGNED → IN_PROGRESS/VALIDATED`, `IN_PROGRESS → RESOLVED`, `RESOLVED → CLOSED/REOPENED` y `REOPENED → ASSIGNED/IN_PROGRESS`.
+
+`REJECTED`, `CLOSED` y `MERGED` son estados finales. A `MERGED` solo se llega con la fusión, más abajo: un `PATCH` con ese estado devuelve `422` (`INVALID_TRANSITION`).
 
 Dos transiciones dependen de las asignaciones (§7):
 
 * **A `ASSIGNED` solo se llega creando una asignación** (`POST /api/incidents/{id}/assignments`). Un `PATCH` con `{"status":"ASSIGNED"}` devuelve `422` (`INVALID_TRANSITION`) y no cambia nada.
 * **`ASSIGNED → VALIDATED` cancela la asignación activa** en la misma transacción, así que la incidencia puede asignarse de nuevo.
+
+### Agrupar, fusionar y separar
+
+El sistema sugiere y una persona decide: nada se agrupa solo ([ADR-26](../adr/ADR-26-criterio-modo-agrupacion-reportes.md), [ADR-27](../adr/ADR-27-fusion-separacion-incidencias.md), [#118](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/118)).
+
+| Método y ruta | Función |
+|---|---|
+| `GET /api/incidents/{id}/reports` | Lista paginada (§13.2) de los reportes de la incidencia, del más antiguo al más reciente, con el formato de `POST /api/reports`. No dice quién reportó. |
+| `GET /api/incidents/{id}/grouping-suggestions` | Posibles duplicadas, de la más cercana a la más lejana: 10 como máximo, activas, de la misma categoría y dentro del radio de agrupación. Vacía si la incidencia ya no está activa. |
+| `POST /api/incidents/{id}/grouping-suggestions/{candidateId}/dismiss` | Descarta una sugerencia. No se vuelve a sugerir esa pareja desde ninguna de las dos incidencias. Devuelve `204`, también si ya estaba descartada. |
+| `POST /api/incidents/{targetId}/merge` | Fusiona en `targetId` las incidencias de `sourceIncidentIds` (de 1 a 20). Devuelve la principal. |
+| `POST /api/incidents/{id}/split` | Mueve los reportes de `reportIds` a `targetIncidentId` o, sin él, a una incidencia nueva con el título `title`. Devuelve la incidencia que los recibe. |
+
+Ejemplo de sugerencia:
+
+```json
+{
+  "incidentId": "0e73e334-6d0b-4f0e-9a55-3f0d2b1c4e6a",
+  "title": "Farola fundida en la calle Ayala",
+  "description": "La farola del portal 12 no enciende desde el lunes.",
+  "category": "LIGHTING",
+  "status": "REPORTED",
+  "createdAt": "2026-12-28T09:32:00",
+  "reportCount": 2,
+  "distanceMeters": 11.1
+}
+```
+
+Cuerpos de fusionar y de separar; `reason` es obligatorio en los dos:
+
+```json
+{ "sourceIncidentIds": ["a3d5c7e9-1f2b-4a6c-8e0d-5b7f9a1c3e10"], "reason": "Es la misma farola." }
+```
+
+```json
+{ "reportIds": ["5c0f7f0e-8a53-4b0e-9a55-3f0d2b1c4e6a"], "title": "Semáforo averiado en la esquina", "reason": "No es la farola." }
+```
+
+* **Fusionar:** la principal debe estar activa y las demás, en `REPORTED` o `VALIDATED`; para fusionar una asignada hay que devolverla antes a `VALIDATED`. Los reportes (`linkType = MERGED`) y las evidencias pasan a la principal, y las demás quedan en `MERGED` con `mergedIntoIncidentId`. Se aplica todo o nada.
+* **Separar:** la incidencia de origen no puede estar en un estado final y conserva al menos un reporte. Las evidencias de cada reporte se mueven con él (`linkType = SPLIT`). `title` solo es obligatorio sin `targetIncidentId`. La incidencia nueva empieza en `REPORTED` con el texto, la categoría, la ubicación y la fecha del reporte más antiguo de los elegidos. La pareja deja de sugerirse. Para deshacer una fusión se separan los reportes que llegaron con ella; la incidencia fusionada sigue en `MERGED`.
+* **Errores:** estado o reportes que no lo permiten → `409 INCIDENT_STATE_CONFLICT`; otra operación cambió antes alguna de las incidencias → `409 CONCURRENT_MODIFICATION`, y hay que cargar los datos y repetir la acción; incidencia que no existe → `404`; fusionar o separar consigo misma → `400`; campos que faltan → `422`.
+* **Motivo:** el de una fusión queda en el historial de cada incidencia absorbida y el de una separación, en el de la incidencia nueva. Al separar hacia una incidencia existente todavía no se guarda: llega con el historial de vínculos de los reportes ([#119](https://github.com/UrbanPulseApp/TrabajoGrupoNube/issues/119)).
 
 ### Histórico de Open Data Málaga (`/api/opendata/incidents`)
 
@@ -159,6 +205,7 @@ El formulario consulta primero `GET /api/incidents/duplicates` y el ciudadano di
 
 * `title` solo es obligatorio cuando no hay `targetIncidentId`, porque da nombre a la incidencia nueva. Al sumarse no se usa.
 * Para sumarse, la incidencia debe estar activa, ser de la misma categoría y estar dentro del radio de agrupación. Si no lo cumple, por ejemplo porque se ha resuelto mientras el ciudadano rellenaba el formulario, devuelve `409` con el código `REPORT_TARGET_NOT_ELIGIBLE`. Si no existe, `404`.
+* Si la incidencia elegida se ha fusionado mientras tanto, el reporte se añade a la principal, y `incidentId` lo indica. La categoría y la distancia se comparan con la incidencia que eligió el ciudadano.
 * Al sumarse no cambian el título, la descripción, la categoría, la ubicación ni el estado de la incidencia. Un mismo ciudadano puede reportar varias veces la misma incidencia, pero `reportCount` lo cuenta una sola vez.
 
 Respuesta:
@@ -175,7 +222,7 @@ Respuesta:
 }
 ```
 
-`linkType` es `ORIGINAL` cuando el reporte crea la incidencia y `CITIZEN_CONFIRMED` cuando se suma a una. La respuesta no incluye quién reporta.
+`linkType` es `ORIGINAL` cuando el reporte crea la incidencia, `CITIZEN_CONFIRMED` cuando se suma a una, `MERGED` cuando llegó con una fusión y `SPLIT` cuando se separó de otra. La respuesta no incluye quién reporta.
 
 ## 5. Contexto urbano y activos físicos
 
@@ -192,7 +239,7 @@ El contexto incluye:
 
 | Método y ruta | Acceso | Función |
 |---|---|---|
-| `GET /api/analytics/summary` | `OPERATOR`, `ADMIN`, `ANALYST` | Devuelve totales acumulados, desglose por estado, por categoría, por distrito territorial y conteos de los últimos 7 y 30 días. |
+| `GET /api/analytics/summary` | `OPERATOR`, `ADMIN`, `ANALYST` | Devuelve totales acumulados, desglose por estado, por categoría, por distrito territorial y conteos de los últimos 7 y 30 días. No cuenta las incidencias fusionadas. |
 
 ### API del microservicio de auditoría (`/api/audit`)
 
@@ -249,8 +296,8 @@ No es una API REST: el monolito publica estos eventos en RabbitMQ y `audit-servi
 
 | Evento (`eventType`) | Exchange | Clave de enrutado | Cuándo | `payload` |
 |---|---|---|---|---|
-| `IncidentReported` | `urbanpulse.incident-events` | `incident.reported` | Se crea una incidencia. Sumar un reporte a una existente no lo publica. | `category`, `latitude`, `longitude` y `status` (`REPORTED`) |
-| `IncidentStatusChanged` | `urbanpulse.incident-events` | `incident.status-changed` | Cambia el estado de una incidencia, también al asignarla. | `previousStatus`, `newStatus` y `reason` (puede ser `null`) |
+| `IncidentReported` | `urbanpulse.incident-events` | `incident.reported` | Se crea una incidencia, también al separar reportes de otra. Sumar un reporte a una existente no lo publica. | `category`, `latitude`, `longitude` y `status` (`REPORTED`) |
+| `IncidentStatusChanged` | `urbanpulse.incident-events` | `incident.status-changed` | Cambia el estado de una incidencia, también al asignarla y al fusionarla en otra (`MERGED`). | `previousStatus`, `newStatus` y `reason` (puede ser `null`) |
 
 Los exchanges son de tipo `topic` y durables. El monolito también declara `urbanpulse.user-events`, para los eventos de cuentas de ADR-34, pero todavía no publica ninguno.
 
@@ -292,10 +339,12 @@ Las notas de un `PATCH` se agregan a las notas existentes. Cerrar una asignació
 | Método y ruta | Función |
 |---|---|
 | `POST /api/incidents/{id}/attachments` | Recibe `multipart/form-data` con PDF o imagen (`file`) y, opcionalmente, el reporte al que pertenece (`reportId`). Rechaza archivos sobre 10 MB, verifica formato por contenido y reserva un cupo contando cargas pendientes. Las imágenes se reenvían desde backend a Cloudinary; PDF permanece en disco local. |
-| `GET /api/incidents/{id}/attachments` | Lista metadatos; para imágenes Cloudinary incluye URL original, miniatura optimizada y dimensiones verificadas. No se pagina: como mucho hay 4 evidencias por incidencia, límite que se aplica al subirlas. |
+| `GET /api/incidents/{id}/attachments` | Lista metadatos; para imágenes Cloudinary incluye URL original, miniatura optimizada y dimensiones verificadas. No se pagina: el límite de 4 evidencias por incidencia se aplica al subirlas, y solo una fusión puede reunir más. |
 | `GET /api/incidents/{id}/attachments/{attachmentId}` | Redirige las imágenes a Cloudinary y descarga PDF/adjuntos locales desde el backend. |
 
 Con `reportId`, la evidencia queda ligada a ese reporte. Solo puede hacerlo quien lo envió (`403` si es de otra persona) y el reporte debe ser de esa incidencia (`404` si no lo es). Las evidencias de los reportes cuentan para el mismo límite de 4 por incidencia.
+
+Si la incidencia se ha fusionado, la evidencia se guarda en la principal. Si se fusiona justo durante la subida, devuelve `409 INCIDENT_STATE_CONFLICT` y basta con repetirla.
 
 Las imágenes nuevas se almacenan en Cloudinary y PostgreSQL conserva su referencia y dimensiones verificadas. Las reservas pendientes caducan y se concilian mediante reintentos de borrado; los fallos quedan registrados en la reserva. Los PDF y registros históricos permanecen fuera de PostgreSQL en `uploads/attachments` por defecto. Configura `ATTACHMENTS_DIRECTORY` con almacenamiento persistente al desplegar. La subida de imágenes requiere las variables de backend `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. La política de acceso, retención y datos personales sigue pendiente de validación; no habilites el proveedor en un despliegue público hasta acordarla (§7.6 del documento de diseño).
 
@@ -432,13 +481,14 @@ Formato común de las lecturas masivas ([ADR-20](../adr/ADR-20-formato-comun-pag
 | Listado | Orden | `sort` |
 |---|---|---|
 | `GET /api/incidents` | `-createdAt` por defecto | `createdAt`, `title`, `status` o `category`, con `-` para descendente |
+| `GET /api/incidents/{id}/reports` | Más antiguo primero (`createdAt`) | No (orden fijo) |
 | `GET /api/incidents/{id}/assignments` | Más reciente primero (`assignedAt`) | No (orden fijo) |
 | `GET /api/notifications/user/{userId}` | Más reciente primero (`createdAt`) | No (orden fijo) |
 | `GET /api/technicians` | Por nombre (`name`) | No (orden fijo) |
 | `GET /api/audit/events` y `GET /api/audit/incidents/{incidentId}/history` | Más reciente primero (`occurredAt`) | No (orden fijo) |
 
-* **Sin paginar, con límite propio:** `GET /api/incidents/map` y `GET /api/opendata/incidents` son capas de mapa (como mucho 5.000 puntos, `limit`); `GET /api/incidents/{id}/attachments` tiene como mucho 4 elementos; `GET /api/incidents/{id}/status-changes` sigue acotado por el ciclo de vida de la incidencia; los contadores y agregados (`unread-count`, `/api/analytics/summary`) no son listados.
-* Los listados nuevos de F3 (reportes) usan este mismo formato.
+* **Sin paginar, con límite propio:** `GET /api/incidents/map` y `GET /api/opendata/incidents` son capas de mapa (como mucho 5.000 puntos, `limit`); `GET /api/incidents/{id}/grouping-suggestions` devuelve 10 como máximo; `GET /api/incidents/{id}/attachments` está acotado por el límite de subida; `GET /api/incidents/{id}/status-changes` sigue acotado por el ciclo de vida de la incidencia; los contadores y agregados (`unread-count`, `/api/analytics/summary`) no son listados.
+* Los listados que faltan de F3 (reportes propios) usarán este mismo formato.
 
 ## 14. Estructura de respuestas (DTOs)
 
@@ -462,7 +512,9 @@ Ejemplo de incidencia (`GET /api/incidents/{id}`):
 }
 ```
 
-`reportCount` es el número de personas distintas que han reportado la incidencia; siempre es 1 o más ([ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md)). Las incidencias anteriores a los reportes cuentan como un reporte sin autor.
+`reportCount` es el número de personas distintas que han reportado la incidencia; es 1 o más, salvo en las fusionadas, que ya no tienen reportes ([ADR-25](../adr/ADR-25-reporte-ciudadano-incidencia-normalizada.md)). Las incidencias anteriores a los reportes cuentan como un reporte sin autor.
+
+`mergedIntoIncidentId` solo aparece en las incidencias en `MERGED` e indica la que la absorbió; el frontend redirige a ella.
 
 En las búsquedas por duplicados, cada elemento puede incluir además `distanceMeters`.
 

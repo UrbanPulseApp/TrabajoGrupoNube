@@ -82,3 +82,9 @@
   - **Confirmación:** el formulario pregunta en el primer paso, antes de pedir la categoría, y por eso muestra las incidencias cercanas de cualquier categoría. Al elegir una, el reporte toma su categoría.
   - **La candidata puede cambiar:** el backend repite la comprobación al guardar. Si ya no cumple el criterio responde `409 REPORT_TARGET_NOT_ELIGIBLE` y el formulario vuelve a buscar y a preguntar.
   - **Pendiente en otras issues:** sugerencias al operador y descartes (#118).
+
+- **Nota de implementación (Issue #118):**
+  - **Sugerencias y descartes:** hechos (`GroupingSuggestionService`), con el mismo criterio y radio que el alta de reportes. El operador los revisa en `IncidentDetailPage`.
+  - **Un descarte vale en los dos sentidos:** si se descarta B al revisar A, tampoco se sugiere A al revisar B, porque la decisión es que son problemas distintos.
+  - **Separar también descarta:** los reportes separados suelen quedar al lado de la incidencia de origen, así que sin esto el sistema propondría volver a unirlos.
+  - **Pendiente en otras issues:** el evento `GroupingSuggestionDismissed` (#119).
