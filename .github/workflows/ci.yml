@@ -37,8 +37,14 @@ jobs:
     - name: Compilar y ejecutar pruebas con Maven
       run: mvn -B verify --file backend/pom.xml
 
-  audit-service:
+  microservices:
+    name: ${{ matrix.service }}
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [audit-service, context-service]
 
     # Sin services: Testcontainers arranca PostgreSQL y RabbitMQ en el propio runner
     steps:
@@ -53,7 +59,7 @@ jobs:
         cache: maven
 
     - name: Compilar y ejecutar pruebas con Maven
-      run: mvn -B verify --file audit-service/pom.xml
+      run: mvn -B verify --file ${{ matrix.service }}/pom.xml
 
   frontend:
     runs-on: ubuntu-latest
